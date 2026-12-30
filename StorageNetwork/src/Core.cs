@@ -285,6 +285,12 @@ namespace StorageNetwork
             return -1;
         }
 
+        /// <summary>
+        /// How much of one kind a buffer may still take when several kinds share the flow. A kind the drives have no room
+        /// for then fills only its own part, and the others keep moving.
+        /// </summary>
+        public static float Share(float flow, int kinds, float waiting) => Math.Max(0f, flow / Math.Max(1, kinds) - waiting);
+
         /// <summary>The names, at most three, that a misspelled search is closest to. Empty when nothing is close.</summary>
         public static List<string> Closest(string search, IEnumerable<string> names)
         {

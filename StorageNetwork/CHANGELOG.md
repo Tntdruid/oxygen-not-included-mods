@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 (2026-12-30)
+
+- Direct Liquid and Gas Importer: choose what to take out of a reservoir with several liquids or gases. The rest stays.
+
 ## 0.2.1 (2026-12-30)
 
 - Fixed: the Autocrafter never ordered recipes with a liquid, such as Mush Bar and Tofu, because it looked for the water in the Disk Drives.

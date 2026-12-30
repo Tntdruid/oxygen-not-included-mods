@@ -297,6 +297,10 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("nothing is deleted without a drive", Near(pipe.Pile[Hydrogen], 20));
 }
 {
+    Check("kinds share the flow of a pipe", Near(Network.Share(1, 1, 0), 1) && Near(Network.Share(1, 4, 0), 0.25) && Near(Network.Share(1, 0, 0), 1));
+    Check("a kind that is stuck gets no more", Near(Network.Share(1, 2, 0.5f), 0) && Near(Network.Share(1, 2, 2), 0) && Near(Network.Share(1, 2, 0.2f), 0.3));
+}
+{
     string[] names = { "Coal", "Steel", "Refined Carbon", "Copper Ore", "Iron Ore", "Iron" };
     string Closest(string search) => string.Join(", ", Network.Closest(search, names));
     Check("a misspelled search finds the name", Closest("steal") == "Steel" && Closest("refned carbn") == "Refined Carbon" && Closest("cooper") == "Copper Ore");

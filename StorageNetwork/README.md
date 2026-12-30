@@ -14,7 +14,7 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Liquid Drive** (25 t) and **Gas Drive** (5 t): hold any mix of liquids or gases, or only the ones chosen in their list, and keep their temperature. Contents of the same kind are mixed.
 - **Large** and **Huge Liquid Drive** (100 t and 400 t), **Large** and **Huge Gas Drive** (20 t and 80 t): cost and use the same as the Disk Drives of those sizes.
 - **Liquid Importer** and **Gas Importer**: empty a pipe into the drives. They take everything that comes.
-- **Direct Liquid Importer** and **Direct Gas Importer**: built right on the pipe output of a building, for example a reservoir, also one from another mod. Empty it into the drives without a pipe, at the speed of one. The cable must run through the same cell. A pipe there must be removed first.
+- **Direct Liquid Importer** and **Direct Gas Importer**: built right on the pipe output of a building, for example a reservoir, also one from another mod. Empty it into the drives without a pipe, at the speed of one. The cable must run through the same cell. A pipe there must be removed first. In a reservoir with several kinds they can take only the ones chosen in their list and leave the rest; the list shows what the reservoir holds. Without a choice they take everything that comes.
 - **Liquid Exporter** and **Gas Exporter**: fill a pipe with what is chosen in their list. Several choices share the pipe. "Keep in Network" lets out only what is above that amount: with a vent on the pipe it gets rid of surplus oxygen, for example.
 
 All are in Conveyance and need Solid Management (`SolidManagement`); all Large and Huge drives and the Network Link need `SolidSpace`.

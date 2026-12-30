@@ -569,6 +569,8 @@ namespace StorageNetwork
         protected abstract string Idle { get; }
         /// <summary>Without a choice of its own it does what an Autocrafter needs.</summary>
         protected virtual bool Automatic => false;
+        /// <summary>Without a choice it takes everything.</summary>
+        protected virtual bool ChoiceIsOptional => false;
         protected abstract bool NeedsBuilding { get; }
 
         protected virtual string DescribeTarget()
@@ -594,7 +596,7 @@ namespace StorageNetwork
                 case PortState.Working: return text + "\n" + ModStrings.Working;
             }
             if (Automatic) return text + "\n" + ModStrings.CraftServed;
-            if (filter != null && Accepted.Count == 0) return text + "\n" + (this is StorageTerminal ? ModStrings.NoneKept : this is Autocrafter ? ModStrings.NoneCrafted : ModStrings.NoFilter);
+            if (filter != null && Accepted.Count == 0 && !ChoiceIsOptional) return text + "\n" + (this is StorageTerminal ? ModStrings.NoneKept : this is Autocrafter ? ModStrings.NoneCrafted : ModStrings.NoFilter);
             return NeedsBuilding && building == null ? ModStrings.NeedsTarget : text + "\n" + Idle;
         }
     }
@@ -719,10 +721,27 @@ namespace StorageNetwork
     {
         private ConduitFlow flow;
 
+        private GameObject Building => Grid.Objects[Cell, (int)(form == Form.Liquid ? ObjectLayer.LiquidConduitConnection : ObjectLayer.GasConduitConnection)];
+
+        /// <summary>The contents of a tank. Other machines keep their ingredients in the same place, so they get none.</summary>
+        public Storage Tank
+        {
+            get
+            {
+                GameObject building = Building;
+                return building != null && building.TryGetComponent(out Reservoir _) && building.GetComponent<BuildingComplete>() != null
+                    ? building.GetComponent<Storage>() : null;
+            }
+        }
+
+        protected override bool ChoiceIsOptional => true;
+        protected override string Idle => Accepted.Count == 0 ? ModStrings.PipeEmpty : ModStrings.NoneOfChosen;
+
         protected override string DescribeTarget()
         {
-            GameObject building = Grid.Objects[Cell, (int)(form == Form.Liquid ? ObjectLayer.LiquidConduitConnection : ObjectLayer.GasConduitConnection)];
-            return building == null ? ModStrings.NoOutput : string.Format(ModStrings.Target, building.GetProperName());
+            GameObject building = Building;
+            return building == null ? ModStrings.NoOutput : string.Format(ModStrings.Target, building.GetProperName())
+                + "\n" + (Accepted.Count > 0 ? ModStrings.TakesChosen : form == Form.Liquid ? ModStrings.TakesAnyLiquid : ModStrings.TakesAnyGas);
         }
 
         protected override void OnSpawn()
@@ -743,8 +762,48 @@ namespace StorageNetwork
         {
             float room = Storage.RemainingCapacity();
             if (room <= Network.Epsilon || !flow.HasConduit(Cell)) return;
+            if (Accepted.Count > 0)
+            {
+                TakeChosen(room);
+                return;
+            }
             ConduitFlow.ConduitContents taken = flow.RemoveElement(Cell, room);
             if (taken.mass > 0f) Storage.AddElement(taken.element, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount, do_disease_transfer: false);
+        }
+
+        /// <summary>
+        /// The tank decides itself what it sends into the pipe, and the wrong thing would block it. So what is chosen comes
+        /// straight from the tank, at the speed of a pipe, and the rest stays.
+        /// </summary>
+        private void TakeChosen(float room)
+        {
+            float speed = Mathf.Min(room, Storage.capacityKg / 2f);
+            ConduitFlow.ConduitContents waiting = flow.GetContents(Cell);
+            if (waiting.mass > 0f)
+            {
+                Tag tag = ElementLoader.FindElementByHash(waiting.element).tag;
+                float wanted = Accepted.Contains(tag) ? Mathf.Min(speed, Network.Share(Storage.capacityKg / 2f, 1, Storage.GetMassAvailable(tag))) : 0f;
+                if (wanted > 0f)
+                {
+                    ConduitFlow.ConduitContents taken = flow.RemoveElement(Cell, wanted);
+                    if (taken.mass > 0f) Storage.AddElement(taken.element, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount, do_disease_transfer: false);
+                    speed -= taken.mass;
+                }
+            }
+            Storage tank = Tank;
+            if (tank == null || speed <= Network.Epsilon) return;
+            var chosen = new List<Pickupable>();
+            foreach (GameObject go in tank.items)
+            {
+                var item = go == null ? null : go.GetComponent<Pickupable>();
+                if (item != null && item.PrimaryElement.Mass > Network.Epsilon && Accepted.Contains(item.KPrefabID.PrefabTag)) chosen.Add(item);
+            }
+            float flowNow = speed;
+            foreach (Pickupable item in chosen)
+            {
+                float share = Mathf.Min(speed, Network.Share(flowNow, chosen.Count, Storage.GetMassAvailable(item.KPrefabID.PrefabTag)));
+                if (share > 0f) speed -= Goods.Move(item, Storage, share, share);
+            }
         }
     }
 

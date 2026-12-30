@@ -30,6 +30,10 @@ namespace StorageNetwork
         public const string KeepTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKTERMINAL.TOOLTIP";
         public const string FromPipe = "Empties the pipe into the network";
         public const string ToPipe = "Fills the pipe from the network";
+        public const string TakesChosen = "Takes only what is chosen";
+        public const string TakesAnyLiquid = "Takes any liquid (none chosen)";
+        public const string TakesAnyGas = "Takes any gas (none chosen)";
+        public const string NoneOfChosen = "None of the chosen in the building";
         public const string NoOutput = "Must stand on the pipe output of a building";
         public const string PipeEmpty = "Nothing in the pipe";
         public const string PipeFull = "Ready";
@@ -470,6 +474,8 @@ namespace StorageNetwork
             GeneratedBuildings.MakeBuildingAlwaysOperational(go);
             BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
             AddStorage(go, form, Buffer(form));
+            AddFilter(go);
+            go.AddOrGet<CopyBuildingSettings>().copyGroupTag = prefab_tag;
             go.AddOrGet<ImporterConduit>().type = Pipe(form);
             go.AddOrGet<DirectImporter>().form = form;
         }
@@ -727,7 +733,7 @@ namespace StorageNetwork
                 "Empties a liquid pipe into the Liquid Drives of a Storage Network.");
             ModStrings.AddBuilding(DirectLiquidImporterConfig.ID, "Direct Liquid Importer",
                 "Cuts out the middle pipe.",
-                "Built right on the liquid output of a building, such as a Liquid Reservoir. Empties it into the Liquid Drives of a Storage Network without a pipe.");
+                "Built right on the liquid output of a building, such as a Liquid Reservoir. Empties it into the Liquid Drives of a Storage Network without a pipe. Can take only the chosen liquids out of a reservoir with several.");
             ModStrings.AddBuilding(LiquidExporterConfig.ID, "Liquid Exporter",
                 "On tap.",
                 "Fills a liquid pipe with the chosen liquids from the Liquid Drives of a Storage Network. Several liquids share the pipe.");
@@ -736,7 +742,7 @@ namespace StorageNetwork
                 "Empties a gas pipe into the Gas Drives of a Storage Network.");
             ModStrings.AddBuilding(DirectGasImporterConfig.ID, "Direct Gas Importer",
                 "Mouth to mouth.",
-                "Built right on the gas output of a building, such as a Gas Reservoir. Empties it into the Gas Drives of a Storage Network without a pipe.");
+                "Built right on the gas output of a building, such as a Gas Reservoir. Empties it into the Gas Drives of a Storage Network without a pipe. Can take only the chosen gases out of a reservoir with several.");
             ModStrings.AddBuilding(GasExporterConfig.ID, "Gas Exporter",
                 "And exhale.",
                 "Fills a gas pipe with the chosen gases from the Gas Drives of a Storage Network. Several gases share the pipe.");
@@ -800,6 +806,12 @@ namespace StorageNetwork
         public static void Postfix(Tag tag, Storage ___storage, ref float __result)
         {
             var port = ___storage == null ? null : ___storage.GetComponent<StoragePort>();
+            Storage tank = port is DirectImporter direct ? direct.Tank : null;
+            if (tank != null)
+            {
+                __result = tank.GetMassAvailable(tag);
+                return;
+            }
             Group group = port == null ? null : port.Group;
             if (group != null) __result = Machine.InStock(group, tag);
         }
