@@ -1,0 +1,392 @@
+"""Draws the mod's graphics and writes them in the game's animation format (kanim) to anim/assets.
+
+Everything is SVG, rendered by headless Edge. One cell is 200 x 200 units; x = 0 is the middle of the building, y = 0 the
+floor, and up is negative. Run: python make_art.py [preview.png]
+"""
+import math, os, struct, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, '..', 'anim', 'assets')
+EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+
+INK, BODY, SHADE, LIGHT, DARK = '#1d1b20', '#74868c', '#566469', '#9db0b3', '#2c3338'
+BRASS, BRASS_D, CYAN, CYAN_D, GLASS = '#b88f52', '#8a6737', '#7be6f2', '#2f9fb5', '#1f3a42'
+GREEN, GREEN_D, ORANGE, ORANGE_D, LAMP_OFF = '#8fe07a', '#3f8a3c', '#ffb057', '#b8662a', '#4a5054'
+
+
+# Body, shade, light and trim of the drives.
+STEEL = (BODY, SHADE, LIGHT, BRASS)
+LARGE = ('#5f7d95', '#455d72', '#8fb0c6', '#c9d2d6')
+HUGE = ('#5b5165', '#42394b', '#8a7d97', '#e0b04c')
+WATER, WATER_D, FUME, FUME_D = '#4ba3e0', '#2c6da8', '#b9d977', '#7d9c45'
+
+
+class Pen:
+    """Draws in colour, or as the white drawing the game shows for blueprints."""
+    def __init__(self, blueprint=False): self.b, self.o = blueprint, []
+    def _style(self, fill, stroke, width):
+        if self.b:
+            fill = 'none' if fill == 'none' else 'rgba(255,255,255,.10)'
+            stroke = '#ffffff' if stroke != 'none' else 'none'
+            width = width * .7
+        return f'fill="{fill}" stroke="{stroke}" stroke-width="{width}" stroke-linejoin="round" stroke-linecap="round"'
+    def path(self, d, fill='none', stroke=INK, w=7): self.o.append(f'<path d="{d}" {self._style(fill, stroke, w)}/>')
+    def poly(self, pts, fill, stroke=INK, w=7): self.path('M' + ' L'.join(f'{x} {y}' for x, y in pts) + ' Z', fill, stroke, w)
+    def rect(self, x, y, wd, h, fill, stroke=INK, w=7, r=6):
+        self.o.append(f'<rect x="{x}" y="{y}" width="{wd}" height="{h}" rx="{r}" {self._style(fill, stroke, w)}/>')
+    def circle(self, x, y, r, fill, stroke=INK, w=7):
+        self.o.append(f'<circle cx="{x}" cy="{y}" r="{r}" {self._style(fill, stroke, w)}/>')
+    def tone(self, d, colour, opacity=1.0):
+        """Shading: left out of blueprints."""
+        if not self.b: self.o.append(f'<path d="{d}" fill="{colour}" opacity="{opacity}"/>')
+    def scratch(self, d, colour=SHADE, w=3):
+        if not self.b: self.o.append(f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="{w}" stroke-linecap="round"/>')
+    def rivet(self, x, y):
+        if not self.b: self.circle(x, y, 5, LIGHT, INK, 3)
+    def svg(self): return ''.join(self.o)
+
+
+def art(draw, *args):
+    def make(blueprint=False):
+        pen = Pen(blueprint); draw(pen, *args); return pen.svg()
+    return make
+
+
+# --- controller, 2 x 2 ---
+def controller(p, on):
+    p.rect(-176, -34, 58, 32, DARK); p.rect(118, -34, 58, 32, DARK)
+    if not p.b: p.path('M-60 -372 C-62 -404 -20 -404 -22 -372', 'none', INK, 20)
+    p.path('M-60 -372 C-62 -404 -20 -404 -22 -372', 'none', BRASS, 8)
+    p.poly([(-186, -330), (-158, -374), (160, -378), (187, -332), (184, -24), (-184, -20)], BODY)
+    p.tone('M-180 -326 L-155 -368 L157 -372 L180 -330 L140 -322 L-140 -320 Z', LIGHT, .9)
+    p.tone('M-181 -90 L181 -94 L181 -28 L-181 -24 Z', SHADE, .8)
+    p.tone('M146 -326 L181 -330 L181 -28 L150 -27 Z', SHADE, .7)
+    p.path('M-184 -330 L-140 -320 L142 -322 L186 -332', 'none', INK, 5)
+    p.poly([(-150, -300), (92, -303), (94, -64), (-152, -60)], SHADE)
+    p.circle(-29, -182, 101, BRASS); p.tone('M-118 -150 A95 95 0 0 0 60 -150 A110 110 0 0 1 -118 -150', BRASS_D, .9)
+    for a in range(0, 360, 45): p.rivet(-29 + 87 * math.cos(math.radians(a + 22)), -182 + 87 * math.sin(math.radians(a + 22)))
+    p.circle(-29, -182, 71, DARK)
+    p.rect(110, -300, 58, 236, DARK)
+    p.rivet(-168, -48); p.rivet(168, -48); p.rivet(-168, -306)
+    for x in (-128, -84, -40, 4, 48): p.path(f'M{x} -44 L{x + 26} -44', 'none', INK, 7)
+    p.scratch('M-172 -250 L-168 -210 M-170 -190 L-172 -172'); p.scratch('M-120 -352 L-40 -354 M-20 -350 L10 -351', '#c4d3d3')
+    for i, y in enumerate((-354,)): p.circle(118, y, 9, (GREEN if on else LAMP_OFF), INK, 5)
+
+def core(p, glow):
+    """The cube in the window: dark, or lit in three strengths."""
+    x, y, r = 0, 0, 60
+    p.circle(x, y, r, GLASS if glow == 0 else ['', '#1d5866', '#23707f', '#2a8798'][glow], INK, 6)
+    top, left, right = [('#3a474c', '#2f3a3f', '#273136'), ('#8feaf3', '#48bfd0', '#2f9fb5'), ('#a9f3f8', '#5bcfdd', '#3aafc3'), ('#cbfbfc', '#74dfe9', '#48c1d2')][glow]
+    p.poly([(0, -40), (35, -21), (0, -2), (-35, -21)], top, INK, 5)
+    p.poly([(-35, -21), (0, -2), (0, 39), (-35, 19)], left, INK, 5)
+    p.poly([(35, -21), (0, -2), (0, 39), (35, 19)], right, INK, 5)
+    p.tone('M-44 -30 A54 54 0 0 1 -10 -53 A66 66 0 0 0 -44 -30', '#ffffff', .55)
+
+def gauge(p, level):
+    """Fill meter of the controller: ten lamps."""
+    for i in range(10):
+        lit = i < level
+        colour = (CYAN if i < 7 else ORANGE) if lit else '#3b454a'
+        p.rect(-19, 92 - i * 21, 38, 14, colour, INK, 4, 3)
+
+
+# --- disk drive, 1 x 2 ---
+def drive(p, on, colours=STEEL, size=1, window=True):
+    BODY, SHADE, LIGHT, TRIM = colours
+    p.rect(-84, -24, 40, 22, DARK); p.rect(44, -24, 40, 22, DARK)
+    p.poly([(-93, -352), (-74, -384), (76, -386), (94, -354), (92, -16), (-92, -14)], BODY)
+    p.tone('M-88 -350 L-71 -379 L73 -381 L89 -352 L66 -344 L-66 -343 Z', LIGHT, .9)
+    p.tone('M-89 -58 L89 -60 L89 -20 L-89 -18 Z', SHADE, .85); p.tone('M74 -346 L90 -350 L89 -20 L76 -20 Z', SHADE, .7)
+    p.path('M-92 -352 L-66 -343 L67 -344 L93 -354', 'none', INK, 5)
+    p.rect(-73, -328, 146, 262, DARK)
+    for i in range(size if size > 1 else 0): p.rect(-8 + (i - (size - 1) / 2) * 26, -372, 16, 16, TRIM, INK, 4, 3)
+    p.path('M-62 -40 L-14 -40', 'none', INK, 7); p.path('M-62 -29 L-14 -29', 'none', INK, 5)
+    p.circle(56, -39, 10, (CYAN if on else LAMP_OFF), INK, 5); p.circle(28, -39, 7, (GREEN if on else LAMP_OFF), INK, 4)
+    p.path('M-52 -386 L-52 -396 L52 -396 L52 -386', TRIM, INK, 6)
+    p.rivet(-82, -330); p.rivet(83, -330); p.scratch('M-60 -364 L-10 -366 M8 -363 L26 -364' if size == 1 else 'M-62 -364 L-42 -365', '#c4d3d3'); p.scratch('M-83 -200 L-83 -160')
+
+def disks(p, level):
+    """Eight disks; the lit ones show how full the drive is."""
+    for i in range(8):
+        y = 97 - i * 31; lit = i < level
+        p.rect(-62, y, 124, 24, '#8b6a86' if i % 3 == 0 else '#5d7f8a' if i % 3 == 1 else '#a07c4a', INK, 5, 4)
+        p.tone(f'M-58 {y + 15} L58 {y + 15} L58 {y + 21} L-58 {y + 21} Z', '#000000', .22)
+        p.rect(-50, y + 7, 46, 9, '#d9d3bd', INK, 3, 2)
+        p.circle(44, y + 12, 6.5, CYAN if lit else '#343c40', INK, 4)
+
+
+def rack(p, level):
+    """Sixteen half-width disks for the largest drive, two for every step."""
+    for i in range(16):
+        x, y = -64 + (i % 2) * 66, 97 - (i // 2) * 31; lit = i // 2 < level
+        p.rect(x, y, 62, 24, '#6d5a86' if (i // 2 + i) % 2 else '#8f7440', INK, 5, 4)
+        p.tone(f'M{x + 4} {y + 15} L{x + 58} {y + 15} L{x + 58} {y + 21} L{x + 4} {y + 21} Z', '#000000', .22)
+        p.rect(x + 8, y + 8, 22, 8, '#d9d3bd', INK, 3, 2); p.circle(x + 47, y + 12, 6, CYAN if lit else '#343c40', INK, 4)
+
+def tank(p, level, gas):
+    """The glass of a liquid or gas drive, filled in eight steps."""
+    main, dark = (FUME, FUME_D) if gas else (WATER, WATER_D)
+    p.rect(-58, -122, 116, 244, GLASS, INK, 6, 26)
+    if level:
+        top = 112 - level * 27
+        if gas:
+            for k in range(level * 2):
+                x, y = [-26, 24, 2, -30, 30, -6][k % 6], 98 - k * 13.5
+                p.tone(f'M{x - 20} {y} a20 15 0 1 0 40 0 a20 15 0 1 0 -40 0', dark if k % 2 else main, .75)
+        else:
+            p.tone(f'M-52 {top} Q-26 {top - 9} 0 {top} T52 {top} L52 {98} Q52 116 34 116 L-34 116 Q-52 116 -52 98 Z', main)
+            p.tone(f'M-52 {max(top + 14, 70)} L52 {max(top + 14, 70)} L52 98 Q52 116 34 116 L-34 116 Q-52 116 -52 98 Z', dark, .6)
+            for x, y in ((-24, 92), (16, 78), (30, 100)):
+                if y > top + 12: p.circle(x, y, 5, 'none', '#bfe4ff', 3)
+    p.scratch('M-40 -84 L-40 20 M-40 38 L-40 50', '#ffffff', 6)
+    for y in (-61, 0, 61): p.path(f'M36 {y} L56 {y}', 'none', INK, 5)
+    p.rect(-68, -130, 136, 20, BRASS, INK, 6, 5); p.rect(-68, 110, 136, 20, BRASS, INK, 6, 5)
+
+
+# --- terminal, 1 x 2 ---
+def terminal(p, on):
+    p.poly([(-70, -22), (70, -22), (84, -2), (-84, -2)], DARK)
+    p.poly([(-58, -168), (58, -168), (66, -18), (-66, -18)], BODY)
+    p.tone('M-55 -166 L55 -166 L56 -140 L-56 -140 Z', INK, .45); p.tone('M36 -150 L56 -150 L62 -22 L42 -22 Z', SHADE, .8)
+    p.rect(-42, -122, 84, 58, DARK); p.path('M-32 -76 L32 -76', 'none', BRASS, 8)
+    p.scratch('M-50 -46 L-20 -46 M-50 -36 L-30 -36', INK, 4); p.circle(34, -41, 8, (GREEN if on else LAMP_OFF), INK, 5)
+    p.poly([(-92, -190), (92, -192), (86, -148), (-86, -146)], BRASS); p.tone('M-88 -166 L88 -168 L83 -151 L-83 -149 Z', BRASS_D, .8)
+    for i, x in enumerate((-66, -36, -6)): p.rect(x, -178, 20, 13, [CYAN_D, GREEN_D, ORANGE_D][i] if not on else [CYAN, GREEN, ORANGE][i], INK, 4, 3)
+    p.path('M30 -166 L64 -167', 'none', INK, 6)
+    p.poly([(-90, -366), (-76, -388), (77, -390), (92, -368), (90, -196), (-90, -194)], BODY)
+    p.tone('M-86 -364 L-73 -383 L74 -385 L88 -366 L70 -360 L-70 -359 Z', LIGHT, .9); p.tone('M74 -360 L87 -364 L86 -201 L74 -200 Z', SHADE, .7)
+    p.rect(-73, -350, 146, 138, DARK); p.rivet(-82, -204); p.rivet(82, -206)
+
+def screen(p, state):
+    """0 is off; 1 and 2 are lit with the marked item in two places."""
+    p.rect(-63, -58, 126, 116, ['#24333a', '#1f6674', '#1f6674'][state], INK, 5, 8)
+    items = ['#d8a657', '#b8c4c6', '#8fe07a', '#e58d6f', '#7be6f2', '#c9a0dc', '#e8dcae', '#9db0b3', '#d8a657']
+    if state:
+        p.rect(-53, -48, 82, 13, '#0f3942', INK, 3, 3); p.circle(42, -41, 6, 'none', '#bff6fa', 4); p.path('M46 -37 L52 -31', 'none', '#bff6fa', 4)
+        for i, c in enumerate(items):
+            x, y = -53 + (i % 3) * 37, -26 + (i // 3) * 27
+            p.rect(x, y, 31, 21, '#12444f' if i != (4 if state == 1 else 2) else '#bff6fa', INK, 3, 3); p.circle(x + 15.5, y + 10.5, 6.5, c, INK, 3)
+    p.tone('M-56 34 L-56 -50 L6 -50 Z', '#ffffff', .08 if state else .05)
+
+
+# --- autocrafter, 1 x 2 ---
+def autocrafter(p, on):
+    drive(p, on, ('#8a7a63', '#65594a', '#b5a489', '#d9d2c0'))
+    p.poly([(-73, -200), (73, -200), (73, -186), (-73, -186)], BRASS, INK, 5)
+    for i in range(9):
+        x, y = -47 + (i % 3) * 34, -316 + (i // 3) * 36
+        used = i in (0, 1, 2, 4, 7)
+        p.rect(x, y, 27, 27, ('#1f6674' if on else '#24333a') if used else '#171c20', INK, 4, 4)
+        if used: p.rect(x + 8, y + 8, 11, 11, ORANGE if on and i < 3 else CYAN if on else LAMP_OFF, INK, 3, 2)
+
+def gear(p, teeth, r, turn, colour, dark):
+    pts = []
+    for i in range(teeth):
+        for f, k in ((-.30, 1), (-.17, 1.28), (.17, 1.28), (.30, 1)):
+            a = math.radians(turn) + (i + f) * 2 * math.pi / teeth
+            pts.append((round(r * k * math.cos(a), 1), round(r * k * math.sin(a), 1)))
+    p.poly(pts, colour, INK, 5); p.circle(0, 0, r * .62, dark, INK, 4); p.circle(0, 0, r * .2, LIGHT, INK, 4)
+
+
+# --- importer and exporter, 1 x 1, small enough to show the machine behind ---
+def port(p, inward, on, fluid=None):
+    main, dark = (GREEN, GREEN_D) if inward else (ORANGE, ORANGE_D)
+    if not on: main, dark = '#69736f', '#464e4c'
+    p.rect(-79, -121, 20, 42, BRASS, INK, 6, 4); p.rect(59, -121, 20, 42, BRASS, INK, 6, 4)
+    p.poly([(-62, -152), (-50, -164), (52, -165), (64, -152), (63, -48), (51, -37), (-51, -36), (-63, -48)], BODY)
+    p.tone('M-58 -150 L-48 -160 L50 -161 L60 -150 L44 -144 L-44 -143 Z', LIGHT, .9); p.tone('M-58 -62 L58 -63 L59 -50 L50 -41 L-49 -40 L-59 -50 Z', SHADE, .9)
+    p.circle(0, -100, 41, DARK, INK, 6)
+    if fluid:
+        # A ring in the colour of the contents, and a drop or a puff.
+        ring = FUME if fluid == 'gas' else WATER
+        p.circle(0, -100, 47, 'none', INK, 16); p.circle(0, -100, 47, 'none', ring, 8)
+        if fluid == 'gas':
+            p.path('M28 -40 a12 12 0 0 1 4 -22 a15 15 0 0 1 28 0 a12 12 0 0 1 2 22 Z', ring, INK, 5)
+        else:
+            p.path('M46 -78 C54 -64 62 -56 62 -46 A16 16 0 0 1 30 -46 C30 -56 38 -64 46 -78 Z', ring, INK, 5)
+    d = [(-11, -126), (11, -126), (11, -101), (27, -101), (0, -73), (-27, -101), (-11, -101)]
+    if not inward: d = [(x, -200 - y) for x, y in d]
+    p.poly(d, main, INK, 5)
+    if on: p.tone('M-7 -122 L-1 -122 L-1 -97 L-7 -97 Z' if inward else 'M-7 -78 L-1 -78 L-1 -103 L-7 -103 Z', '#ffffff', .45)
+    for x, y in ((-49, -149), (49, -150), (-49, -52)) + (() if fluid else ((49, -53),)): p.rivet(x, y)
+
+
+# --- cable ---
+def cable(p, sides):
+    ends = {'L': (-101, 0), 'R': (101, 0), 'U': (0, -101), 'D': (0, 101)}
+    lines = ' '.join(f'M0 0 L{ends[s][0]} {ends[s][1]}' for s in sides)
+    if p.b:
+        for x, y in (ends[s] for s in sides):
+            if y == 0: p.path(f'M{18 * (1 if x > 0 else -1)} -13 L{x} -13 M{18 * (1 if x > 0 else -1)} 13 L{x} 13', 'none', INK, 7)
+            else: p.path(f'M-13 {18 * (1 if y > 0 else -1)} L-13 {y} M13 {18 * (1 if y > 0 else -1)} L13 {y}', 'none', INK, 7)
+    elif sides:
+        # Butt ends at the cell border, so two cells meet without a bulge.
+        for colour, w in ((INK, 36), (SHADE, 25), (DARK, 13), (CYAN, 6)):
+            p.o.append(f'<path d="{lines}" fill="none" stroke="{colour}" stroke-width="{w}"/>')
+        for x, y in (ends[s] for s in sides):
+            a, b = x * .62, y * .62
+            p.rect(a - (6 if y == 0 else 19), b - (19 if y == 0 else 6), 12 if y == 0 else 38, 38 if y == 0 else 12, BRASS, INK, 5, 3)
+    if set(sides) not in ({'L', 'R'}, {'U', 'D'}):
+        p.rect(-25, -25, 50, 50, BRASS, INK, 7, 9); p.circle(0, 0, 11, CYAN, INK, 5)
+
+
+# --- kanim ---
+def sdbm(name):
+    h = 0
+    for c in name.lower(): h = (ord(c) + (h << 6) + (h << 16) - h) & 0xFFFFFFFF
+    return h - (1 << 32) if h >= 1 << 31 else h
+
+def text(s): return struct.pack('<i', len(s)) + s.encode()
+
+class Kanim:
+    """symbols: name -> [(width, height, svg)], drawn around their middle. anims: name -> [[(symbol, frame, x, y)]]."""
+    def __init__(self, name): self.name, self.symbols, self.anims = name, {}, {}
+    def symbol(self, name, w, h, *frames): self.symbols[name] = [(w, h, f) for f in frames]
+    def anim(self, name, *frames): self.anims[name] = frames
+
+    def pack(self):
+        boxes = sorted(((w, h, s, i) for s, fr in self.symbols.items() for i, (w, h, _) in enumerate(fr)), key=lambda b: -b[1])
+        for width in (256, 512, 1024, 2048):
+            x = y = row = 0; self.place = {}
+            for w, h, s, i in boxes:
+                if x + w + 4 > width: x, y, row = 0, y + row, 0
+                self.place[s, i] = (x + 2, y + 2); x += w + 4; row = max(row, h + 4)
+            height = 64
+            while height < y + row: height *= 2
+            if height <= width: break
+        self.size = (width, height)
+
+    def write(self):
+        self.pack(); w, h = self.size
+        folder = os.path.join(OUT, self.name); os.makedirs(folder, exist_ok=True)
+        body = ''.join(f'<svg x="{x}" y="{y}" width="{fw}" height="{fh}" viewBox="{-fw / 2} {-fh / 2} {fw} {fh}">{svg}</svg>'
+                       for (s, i), (x, y) in self.place.items() for fw, fh, svg in [self.symbols[s][i]])
+        render(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}">{body}</svg>', w, h, os.path.join(folder, self.name + '_0.png'))
+        names = set()
+        def h_(s): names.add(s); return struct.pack('<i', sdbm(s))
+        out = b''
+        for s, frames in self.symbols.items():
+            out += h_(s) + h_(s) + struct.pack('<iii', 0, 0, len(frames))
+            for i, (fw, fh, _) in enumerate(frames):
+                x, y = self.place[s, i]
+                out += struct.pack('<iii8f', i, 1, 0, 0, 0, fw, fh, x / w, y / h, (x + fw) / w, (y + fh) / h)
+        table = lambda: struct.pack('<i', len(names)) + b''.join(struct.pack('<i', sdbm(n)) + text(n) for n in sorted(names))
+        with open(os.path.join(folder, self.name + '_build.bytes'), 'wb') as f:
+            f.write(b'BILD' + struct.pack('<iii', 10, len(self.symbols), sum(map(len, self.symbols.values()))) + text(self.name) + out + table())
+        names.clear(); out = b''; elements = frames_ = most = 0
+        for a, frames in self.anims.items():
+            out += text(a) + h_(self.name) + struct.pack('<fi', 30.0, len(frames))
+            for parts in frames:
+                edges = [(x - self.symbols[s][i][0] / 2, y - self.symbols[s][i][1] / 2, x + self.symbols[s][i][0] / 2, y + self.symbols[s][i][1] / 2) for s, i, x, y in parts]
+                x0, y0, x1, y1 = min(e[0] for e in edges), min(e[1] for e in edges), max(e[2] for e in edges), max(e[3] for e in edges)
+                out += struct.pack('<4fi', (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, len(parts))
+                for s, i, x, y in parts:
+                    out += h_(s) + struct.pack('<i', i) + h_(s) + struct.pack('<i11f', 0, 1, 1, 1, 1, 1, 0, 0, 1, x, y, 0)
+                elements += len(parts); frames_ += 1; most = max(most, len(parts))
+        with open(os.path.join(folder, self.name + '_anim.bytes'), 'wb') as f:
+            f.write(b'ANIM' + struct.pack('<iiii', 5, elements, frames_, len(self.anims)) + out + struct.pack('<i', most) + table())
+
+def render(svg, w, h, target):
+    with tempfile.TemporaryDirectory() as tmp:
+        page = os.path.join(tmp, 'a.html')
+        with open(page, 'w', encoding='utf-8') as f: f.write(f'<body style="margin:0;overflow:hidden">{svg}</body>')
+        if os.path.exists(target): os.remove(target)
+        subprocess.run([EDGE, '--headless', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--default-background-color=00000000',
+                        f'--user-data-dir={tmp}/profile', f'--window-size={w},{h}', f'--screenshot={os.path.abspath(target)}', 'file:///' + page.replace('\\', '/')],
+                       check=True, capture_output=True, timeout=60)
+    if not os.path.exists(target): raise SystemExit('Edge made no picture for ' + target)
+
+def group(svg, dx=0, dy=0, k=1): return f'<g transform="translate({dx} {dy}) scale({k})">{svg}</g>'
+
+def whole(name, w, h, bodies, extra, icon):
+    """A building whose body is a symbol with the frames off and on. extra(on) lists the parts in front of it."""
+    k = Kanim(name); off, on = (group(b(), 0, h / 2) for b in bodies)
+    H = h + 30
+    k.symbol('body', w + 20, H, off, on)
+    k.symbol('place', w + 20, H, group(bodies[1](True), 0, h / 2) + icon(True))
+    size = 230 / max(w, h)
+    k.symbol('ui', 250, 250, group(on + icon(False), 0, 0, size))
+    k.anim('place', [('place', 0, 0, -h / 2)])
+    k.anim('ui', [('ui', 0, 0, -h / 2)])
+    k.anim('off', [*extra(0), ('body', 0, 0, -h / 2)])
+    return k
+
+
+def build_all():
+    made = []
+    # The first part of a frame is drawn in front.
+    k = whole('storagenetwork_controller', 400, 400, (art(controller, 0), art(controller, 1)),
+              lambda on: [('meter_target', 0, 139, -182), ('core', 0, -29, -182)],
+              lambda b: group(art(core, 2)(b), -29, 18) + group(art(gauge, 5)(b), 139, 18))
+    k.symbol('core', 130, 130, *(art(core, g)() for g in range(4)))
+    k.symbol('meter_target', 50, 230, art(gauge, 0)()); k.symbol('meter_level', 50, 230, *(art(gauge, i)() for i in range(11)))
+    pulse = [1 + round(1 + math.sin(i / 60 * 2 * math.pi)) for i in range(60)]
+    k.anim('on', *([('meter_target', 0, 139, -182), ('core', g, -29, -182), ('body', 1, 0, -200)] for g in pulse))
+    k.anim('meter', *([('meter_level', i, 0, 0)] for i in range(11))); made.append(k)
+
+    for name, colours, size, fill in (
+            ('drive', STEEL, 1, lambda n: art(disks, n)), ('drive_large', LARGE, 2, lambda n: art(disks, n)),
+            ('drive_huge', HUGE, 3, lambda n: art(rack, n)),
+            ('drive_liquid', STEEL, 1, lambda n: art(tank, n, False)), ('drive_gas', STEEL, 1, lambda n: art(tank, n, True))):
+        k = whole('storagenetwork_' + name, 200, 400, (art(drive, 0, colours, size), art(drive, 1, colours, size)),
+                      lambda on: [('meter_target', 0, 0, -197)], lambda b, fill=fill: group(fill(5)(b), 0, 3))
+        k.symbol('meter_target', 140, 270, fill(0)()); k.symbol('meter_level', 140, 270, *(fill(i)() for i in range(9)))
+        k.anim('on', [('meter_target', 0, 0, -197), ('body', 1, 0, -200)])
+        k.anim('meter', *([('meter_level', i, 0, 0)] for i in range(9))); made.append(k)
+
+    k = whole('storagenetwork_terminal', 200, 400, (art(terminal, 0), art(terminal, 1)), lambda on: [('screen', 0, 0, -281)],
+              lambda b: group(art(screen, 1)(b), 0, -81))
+    k.symbol('screen', 140, 130, *(art(screen, s)() for s in range(3)))
+    k.anim('on', *([('screen', 1 if i < 60 else 2, 0, -281), ('body', 1, 0, -200)] for i in range(120))); made.append(k)
+
+    k = whole('storagenetwork_autocrafter', 200, 400, (art(autocrafter, 0), art(autocrafter, 1)),
+              lambda on: [('small', 0, 34, -103), ('large', 0, -20, -132)],
+              lambda b: group(art(gear, 8, 20, 22, '#c9d2d6', STEEL[1])(b), 34, 97) + group(art(gear, 10, 31, 0, BRASS, BRASS_D)(b), -20, 68))
+    # A turn of one tooth looks like the start again.
+    k.symbol('large', 90, 90, *(art(gear, 10, 31, i * 3, BRASS, BRASS_D)() for i in range(12)))
+    k.symbol('small', 64, 64, *(art(gear, 8, 20, 22 - i * 3.75, '#c9d2d6', STEEL[1])() for i in range(12)))
+    k.anim('on', *([('small', i // 4, 34, -103), ('large', i // 4, -20, -132), ('body', 1, 0, -200)] for i in range(48))); made.append(k)
+
+    for name, inward, fluid in [(n + ('_' + f if f else ''), n == 'importer', f) for f in (None, 'liquid', 'gas') for n in ('importer', 'exporter')]:
+        k = whole('storagenetwork_' + name, 200, 200, (art(port, inward, 0, fluid), art(port, inward, 1, fluid)), lambda on: [], lambda b: '')
+        k.anim('on', [('body', 1, 0, -100)]); made.append(k)
+
+    k = Kanim('storagenetwork_cable')
+    sides = [''.join(s for i, s in enumerate('LRUD') if n >> i & 1) for n in range(16)]
+    k.symbol('cable', 202, 202, *(art(cable, s)() for s in sides)); k.symbol('cable_place', 202, 202, *(art(cable, s)(True) for s in sides))
+    k.symbol('ui', 250, 250, group(art(cable, 'LRU')(), 0, 20, 1.15))
+    for i, s in enumerate(sides):
+        k.anim(s or 'None', [('cable', i, 0, -100)]); k.anim((s or 'None') + '_place', [('cable_place', i, 0, -100)])
+    k.anim('place', [('cable_place', 0, 0, -100)]); k.anim('off', [('cable', 0, 0, -100)]); k.anim('ui', [('ui', 0, 0, -100)]); made.append(k)
+    return made
+
+
+def preview(made, target):
+    """A scene composed from the kanim data itself, so it also tests the positions."""
+    kan = {k.name.split('_', 1)[1]: k for k in made}; out = []
+    def show(name, anim, x, y, frame=0, meter=None):
+        k = kan[name]
+        for s, i, px, py in reversed(k.anims[anim][frame]):
+            if s == 'meter_target' and meter is not None: s, i = 'meter_level', meter
+            fw, fh, svg = k.symbols[s][i]; out.append(group(svg, x + px, y + py))
+    out.append('<rect width="2200" height="1300" fill="#6d8078"/><rect y="500" width="2200" height="60" fill="#8b6f52"/><rect y="1000" width="2200" height="60" fill="#8b6f52"/>')
+    for i in range(1, 9): show('cable', 'LR' if 1 < i < 8 else 'R' if i == 1 else 'LU', 100 + i * 200, 500)
+    show('cable', 'UD', 1700, 300); show('cable', 'LD', 1700, 100)
+    show('controller', 'on', 500, 500, 15, 6); show('drive', 'on', 900, 500, meter=5); show('drive', 'on', 1100, 500, meter=1)
+    show('terminal', 'on', 1300, 500); show('importer', 'on', 300, 500); show('exporter', 'on', 1500, 500)
+    out.append('<rect y="1300" width="2200" height="600" fill="#6d8078"/><rect y="1750" width="2200" height="60" fill="#8b6f52"/>')
+    for i, (n, level) in enumerate((('drive', 5), ('drive_large', 5), ('drive_huge', 5), ('drive_liquid', 5), ('drive_gas', 5), ('autocrafter', None))): show(n, 'on', 120 + i * 205, 1750, meter=level)
+    for i, n in enumerate(('importer', 'importer_liquid', 'importer_gas', 'exporter', 'exporter_liquid', 'exporter_gas')): show(n, 'on', 1350 + i % 3 * 250, 1500 + i // 3 * 230)
+    show('controller', 'off', 300, 1000, meter=0); show('drive', 'off', 700, 1000, meter=0); show('terminal', 'off', 900, 1000)
+    show('importer', 'off', 1100, 1000); show('exporter', 'off', 1100, 800)
+    show('controller', 'place', 1400, 1000); show('drive', 'place', 1700, 1000); show('terminal', 'place', 1900, 1000); show('importer', 'place', 2100, 1000); show('cable', 'LRU_place', 2100, 800)
+    for i, n in enumerate(kan): show(n, 'ui', 100 + i * 144, 1290 if n.startswith(('importer', 'exporter', 'cable')) else 1390)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="930" viewBox="0 0 2200 1860">{"".join(out)}</svg>', 1100, 930, target)
+
+
+if __name__ == '__main__':
+    made = build_all()
+    with ThreadPoolExecutor(5) as pool: list(pool.map(Kanim.write, made))
+    for k in made: print(k.name, *k.size)
+    if len(sys.argv) > 1: preview(made, sys.argv[1])

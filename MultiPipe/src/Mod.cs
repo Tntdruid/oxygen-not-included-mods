@@ -1,0 +1,300 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using KMod;
+using TUNING;
+using UnityEngine;
+
+namespace MultiPipe
+{
+    public class Mod : UserMod2 { }
+
+    public static class ModStrings
+    {
+        public static readonly string[] ChannelNames = { "Red channel", "Blue channel", "Green channel", "Yellow channel" };
+        public static readonly Color[] ChannelColors =
+        {
+            new Color32(255, 105, 97, 255), new Color32(100, 170, 255, 255),
+            new Color32(110, 225, 120, 255), new Color32(255, 215, 80, 255)
+        };
+        public const string ChannelTooltip = "Ports on the same channel are connected.";
+        public const string ClosedName = "Closed";
+        public const string ClosedTooltip = "Nothing flows until a channel is picked.";
+        public const string PickChannel = "Closed: pick a channel";
+        public const string Flow = "Flow: {0} per channel";
+        public const string LimitedFlow = "Flow: {0} per channel, held back by a smaller pipe";
+        public const string Empty = "empty";
+        public const string NoMultiPipe = "not connected, build a Multi-Pipe in this cell";
+        public const string Blocked = "blocked, the channel holds {0}";
+
+        public static string NameOf(int channel) => channel == Network.Closed ? ClosedName : ChannelNames[channel];
+        public static Color ColorOf(int channel) => channel == Network.Closed ? Color.white : ChannelColors[channel];
+
+        public static void AddBuilding(PipeKind kind, string id, string name, string desc, string effect)
+        {
+            string key = "STRINGS.BUILDINGS.PREFABS." + id.ToUpperInvariant() + ".";
+            Strings.Add(key + "NAME", STRINGS.UI.FormatAsLink(name, id));
+            Strings.Add(key + "DESC", desc);
+            Strings.Add(key + "EFFECT", effect);
+            ModUtil.AddBuildingToPlanScreen(kind.Menu, id, "pipes", kind.MenuAfter);
+        }
+    }
+
+    /// <summary>Everything that differs between liquid and gas.</summary>
+    public sealed class PipeKind
+    {
+        public static readonly PipeKind Liquid = new PipeKind
+        {
+            Type = ConduitType.Liquid, Id = "MultiPipe", Name = "Liquid", Anim = "multipipe_", Unit = 10f,
+            Layer = ObjectLayer.FillPlacer, OverlayScene = Grid.SceneLayer.LiquidConduits, Scene = Grid.SceneLayer.GasConduitBridges, PortLayer = ObjectLayer.LiquidConduitConnection,
+            PortScene = Grid.SceneLayer.LiquidConduitBridges, Overlay = OverlayModes.LiquidConduits.ID,
+            OverlayIds = OverlayScreen.LiquidVentIDs, Menu = "Plumbing", MenuAfter = LiquidConduitBridgeConfig.ID,
+            Filter = "LiquidPipes", Techs = new[] { "ImprovedLiquidPiping", "LiquidTemperature", "HighTempForging" }
+        };
+
+        public static readonly PipeKind Gas = new PipeKind
+        {
+            Type = ConduitType.Gas, Id = "MultiPipeGas", Name = "Gas", Anim = "multipipe_gas_", Unit = 1f,
+            Layer = ObjectLayer.TravelTubeConnection, OverlayScene = Grid.SceneLayer.GasConduits, Scene = Grid.SceneLayer.GasConduits, PortLayer = ObjectLayer.GasConduitConnection,
+            PortScene = Grid.SceneLayer.GasConduitBridges, Overlay = OverlayModes.GasConduits.ID,
+            OverlayIds = OverlayScreen.GasVentIDs, Menu = "HVAC", MenuAfter = GasConduitBridgeConfig.ID,
+            Filter = "GasPipes", Techs = new[] { "ImprovedGasPiping", "HVAC", "HighTempForging" }
+        };
+
+        public static readonly PipeKind[] All = { Liquid, Gas };
+        public static readonly string[] Sizes = { "", "Large", "Huge" };
+        public static readonly float[] Factors = { 1f, 2f, 4f };
+
+        public ConduitType Type;
+        public string Id, Name, Anim, Menu, MenuAfter, Filter;
+        /// <summary>What an ordinary pipe holds, in kg.</summary>
+        public float Unit;
+        /// <summary>A layer the game itself does not use, so the pipe can share a cell with everything else.</summary>
+        public ObjectLayer Layer;
+        public ObjectLayer PortLayer;
+        /// <summary>Different for liquid and gas, so crossing pipes do not flicker.</summary>
+        public Grid.SceneLayer Scene;
+        /// <summary>Where the ordinary pipes are.</summary>
+        public Grid.SceneLayer OverlayScene;
+        public Grid.SceneLayer PortScene;
+        public HashedString Overlay;
+        public HashSet<Tag> OverlayIds;
+        /// <summary>One per size.</summary>
+        public string[] Techs;
+
+        /// <summary>On all sizes, so they can be built on top of each other.</summary>
+        public Tag ReplaceTag => new Tag(Id + "AnySize");
+        public string InputId => Id + "Input";
+        public string OutputId => Id + "Output";
+        public string PipeId(int size) => Id + Sizes[size];
+
+        public static PipeKind Of(ConduitType type) => type == ConduitType.Gas ? Gas : Liquid;
+    }
+
+    public abstract class MultiPipeConfig : IBuildingConfig
+    {
+        private readonly PipeKind kind;
+        private readonly int size;
+
+        protected MultiPipeConfig(PipeKind kind, int size) { this.kind = kind; this.size = size; }
+
+        public override BuildingDef CreateBuildingDef()
+        {
+            string[] material = size == 0 ? MATERIALS.PLUMBABLE_OR_METALS
+                : size == 1 ? MATERIALS.REFINED_METALS : new[] { SimHashes.Steel.ToString() };
+            BuildingDef def = BuildingTemplates.CreateBuildingDef(kind.PipeId(size), 1, 1,
+                kind.Anim + new[] { "pipe", "large", "huge" }[size] + "_kanim", 10, 10f,
+                BUILDINGS.CONSTRUCTION_MASS_KG.TIER3, material, 1600f, BuildLocationRule.Anywhere,
+                BUILDINGS.DECOR.NONE, NOISE_POLLUTION.NONE);
+            def.Floodable = false;
+            def.Overheatable = false;
+            def.Entombable = false;
+            def.ViewMode = kind.Overlay;
+            def.ObjectLayer = kind.Layer;
+            def.SceneLayer = kind.Scene;
+            def.AudioCategory = "Metal";
+            def.AudioSize = "small";
+            def.BaseTimeUntilRepair = -1f;
+            def.DragBuild = true;
+            def.DefaultAnimState = "None";
+            // Blueprints of a new size wait in a layer that otherwise only holds blueprints of transit tubes.
+            def.ReplacementLayer = ObjectLayer.ReplacementTravelTube;
+            def.ReplacementCandidateLayers = new List<ObjectLayer> { kind.Layer };
+            def.ReplacementTags = new List<Tag> { kind.ReplaceTag };
+            GeneratedBuildings.RegisterWithOverlay(kind.OverlayIds, kind.PipeId(size));
+            return def;
+        }
+
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag)
+        {
+            GeneratedBuildings.MakeBuildingAlwaysOperational(go);
+            BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
+            var pipe = go.AddOrGet<MultiPipe>();
+            pipe.type = kind.Type;
+            pipe.size = kind.Unit * PipeKind.Factors[size];
+        }
+
+        public override void DoPostConfigureComplete(GameObject go)
+        {
+            GeneratedBuildings.RemoveLoopingSounds(go);
+            go.GetComponent<Building>().Def.BuildingUnderConstruction.GetComponent<Constructable>().isDiggingRequired = false;
+            go.AddOrGet<MultiPipeVisual>().type = kind.Type;
+            var id = go.GetComponent<KPrefabID>();
+            id.AddTag(GameTags.OverlayBehindConduits);
+            id.AddTag(kind.ReplaceTag);
+        }
+
+        public override void DoPostConfigureUnderConstruction(GameObject go)
+        {
+            var visual = go.AddOrGet<MultiPipeVisual>();
+            visual.isBlueprint = true;
+            visual.type = kind.Type;
+        }
+    }
+
+    public class LiquidPipeConfig : MultiPipeConfig { public LiquidPipeConfig() : base(PipeKind.Liquid, 0) { } }
+    public class LiquidPipeLargeConfig : MultiPipeConfig { public LiquidPipeLargeConfig() : base(PipeKind.Liquid, 1) { } }
+    public class LiquidPipeHugeConfig : MultiPipeConfig { public LiquidPipeHugeConfig() : base(PipeKind.Liquid, 2) { } }
+    public class GasPipeConfig : MultiPipeConfig { public GasPipeConfig() : base(PipeKind.Gas, 0) { } }
+    public class GasPipeLargeConfig : MultiPipeConfig { public GasPipeLargeConfig() : base(PipeKind.Gas, 1) { } }
+    public class GasPipeHugeConfig : MultiPipeConfig { public GasPipeHugeConfig() : base(PipeKind.Gas, 2) { } }
+
+    public abstract class MultiPipePortConfig : IBuildingConfig
+    {
+        /// <summary>Lets settings be copied between inputs, outputs and their blueprints.</summary>
+        private static readonly Tag CopyGroup = new Tag("MultiPipePort");
+
+        private readonly PipeKind kind;
+        private readonly bool input;
+
+        protected MultiPipePortConfig(PipeKind kind, bool input) { this.kind = kind; this.input = input; }
+
+        public override BuildingDef CreateBuildingDef()
+        {
+            string id = input ? kind.InputId : kind.OutputId;
+            BuildingDef def = BuildingTemplates.CreateBuildingDef(id, 1, 1, kind.Anim + (input ? "input" : "output") + "_kanim",
+                10, 10f, BUILDINGS.CONSTRUCTION_MASS_KG.TIER1, MATERIALS.ALL_METALS, 1600f, BuildLocationRule.Conduit,
+                BUILDINGS.DECOR.NONE, NOISE_POLLUTION.NONE);
+            def.ObjectLayer = kind.PortLayer;
+            def.SceneLayer = kind.PortScene;
+            if (input) def.InputConduitType = kind.Type;
+            else def.OutputConduitType = kind.Type;
+            def.UtilityInputOffset = new CellOffset(0, 0);
+            def.UtilityOutputOffset = new CellOffset(0, 0);
+            def.Floodable = false;
+            def.Overheatable = false;
+            def.Entombable = false;
+            def.ViewMode = kind.Overlay;
+            def.AudioCategory = "Metal";
+            def.AudioSize = "small";
+            def.BaseTimeUntilRepair = -1f;
+            GeneratedBuildings.RegisterWithOverlay(kind.OverlayIds, id);
+            return def;
+        }
+
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag)
+        {
+            GeneratedBuildings.MakeBuildingAlwaysOperational(go);
+            BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
+            var port = go.AddOrGet<MultiPipePort>();
+            port.isInput = input;
+            port.type = kind.Type;
+            go.AddOrGet<CopyBuildingSettings>().copyGroupTag = CopyGroup;
+        }
+
+        public override void DoPostConfigureUnderConstruction(GameObject go)
+        {
+            go.AddOrGet<MultiPipePortPlan>().type = kind.Type;
+            go.AddOrGet<CopyBuildingSettings>().copyGroupTag = CopyGroup;
+        }
+
+        public override void DoPostConfigureComplete(GameObject go)
+        {
+            Object.DestroyImmediate(go.GetComponent<RequireInputs>());
+            Object.DestroyImmediate(go.GetComponent<ConduitConsumer>());
+            Object.DestroyImmediate(go.GetComponent<ConduitDispenser>());
+            go.GetComponent<KPrefabID>().AddTag(GameTags.OverlayInFrontOfConduits);
+        }
+    }
+
+    public class LiquidInputConfig : MultiPipePortConfig { public LiquidInputConfig() : base(PipeKind.Liquid, true) { } }
+    public class LiquidOutputConfig : MultiPipePortConfig { public LiquidOutputConfig() : base(PipeKind.Liquid, false) { } }
+    public class GasInputConfig : MultiPipePortConfig { public GasInputConfig() : base(PipeKind.Gas, true) { } }
+    public class GasOutputConfig : MultiPipePortConfig { public GasOutputConfig() : base(PipeKind.Gas, false) { } }
+
+    [HarmonyPatch(typeof(GeneratedBuildings), nameof(GeneratedBuildings.LoadGeneratedBuildings))]
+    public static class AddBuildingsPatch
+    {
+        // Each one lands right after the bridge, so the last one added comes first.
+        public static void Prefix()
+        {
+            foreach (PipeKind kind in PipeKind.All)
+            {
+                string what = kind.Name.ToLowerInvariant(), pipe = kind.Name + " Multi-Pipe";
+                ModStrings.AddBuilding(kind, kind.OutputId, pipe + " Output", "What went in on red comes out on red.",
+                    $"Moves {what} from one channel of a {pipe} to a {kind.Name} Pipe in the same cell. "
+                    + "Never moves more than the pipe has room for.");
+                ModStrings.AddBuilding(kind, kind.InputId, pipe + " Input", "Pick a colour, any colour.",
+                    $"Moves {what} from a {kind.Name} Pipe to one channel of a {pipe} in the same cell.");
+                for (int size = PipeKind.Sizes.Length - 1; size >= 0; size--)
+                    ModStrings.AddBuilding(kind, kind.PipeId(size), (PipeKind.Sizes[size] + " " + pipe).Trim(),
+                        "Four pipes for the space of one.",
+                        $"Carries four different kinds of {what} in separate channels, up to {kind.Unit * PipeKind.Factors[size]} kg/s each. "
+                        + "Joins neighbouring Multi-Pipes of any size by itself; the smallest one decides the flow. "
+                        + "Can be built on top of another size, which keeps the contents. "
+                        + "The contents do not exchange heat with the surroundings.");
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Db), nameof(Db.Initialize))]
+    public static class AddTechPatch
+    {
+        public static void Postfix()
+        {
+            foreach (PipeKind kind in PipeKind.All)
+            {
+                for (int size = 0; size < kind.Techs.Length; size++) Unlock(kind.Techs[size], kind.PipeId(size));
+                Unlock(kind.Techs[0], kind.InputId);
+                Unlock(kind.Techs[0], kind.OutputId);
+            }
+        }
+
+        private static void Unlock(string tech, string building) => Db.Get().Techs.Get(tech).unlockedItemIDs.Add(building);
+    }
+
+    /// <summary>The game only finds the layer of finished buildings, so copying from a blueprint would find nothing.</summary>
+    [HarmonyPatch(typeof(CopyBuildingSettings), nameof(CopyBuildingSettings.ResolveLayer))]
+    public static class CopyFromBlueprintPatch
+    {
+        public static void Postfix(GameObject sourceGameObject, ref ObjectLayer __result)
+        {
+            if (sourceGameObject.TryGetComponent(out MultiPipePortPlan plan)) __result = PipeKind.Of(plan.type).PortLayer;
+        }
+    }
+
+    /// <summary>In a pipe overlay the game only shows hover text for its own pipes, pumps, vents and valves.</summary>
+    [HarmonyPatch(typeof(SelectToolHoverTextCard), "ShouldShowSelectableInCurrentOverlay")]
+    public static class HoverTextPatch
+    {
+        public static void Postfix(KSelectable selectable, ref bool __result)
+        {
+            if (__result || selectable == null || OverlayScreen.Instance == null) return;
+            ConduitType type;
+            if (selectable.TryGetComponent(out MultiPipe pipe)) type = pipe.type;
+            else if (selectable.TryGetComponent(out MultiPipePort port)) type = port.type;
+            else return;
+            __result = OverlayScreen.Instance.GetMode() == PipeKind.Of(type).Overlay;
+        }
+    }
+
+    /// <summary>Lets the pipe filters of deconstruct, cancel and priority include the Multi-Pipes.</summary>
+    [HarmonyPatch(typeof(FilteredDragTool), nameof(FilteredDragTool.GetFilterLayerFromObjectLayer))]
+    public static class ToolFilterPatch
+    {
+        public static void Postfix(ObjectLayer gamer_layer, ref string __result)
+        {
+            foreach (PipeKind kind in PipeKind.All)
+                if (gamer_layer == kind.Layer) __result = kind.Filter;
+        }
+    }
+}

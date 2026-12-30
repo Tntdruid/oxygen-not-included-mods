@@ -1,0 +1,13 @@
+# Tests, builds and installs the mod as a local mod. Close the game first.
+$ErrorActionPreference = 'Stop'
+$target = 'C:\Games\ONI-mods\Local\MultiPipe'
+if (Get-Process OxygenNotIncluded -ErrorAction SilentlyContinue) { throw 'Close Oxygen Not Included first.' }
+dotnet run --project "$PSScriptRoot\tests\Tests.csproj" -v q
+if ($LASTEXITCODE) { throw 'Tests failed.' }
+dotnet build "$PSScriptRoot\MultiPipe.csproj" -c Release -nologo -v q
+if ($LASTEXITCODE) { throw 'Build failed.' }
+New-Item -ItemType Directory -Force $target | Out-Null
+Copy-Item 'C:\Temp\MultiPipe\MultiPipe\bin\Release\MultiPipe.dll', "$PSScriptRoot\mod.yaml", "$PSScriptRoot\mod_info.yaml" $target -Force
+if (Test-Path "$target\anim") { Remove-Item "$target\anim" -Recurse -Force }
+Copy-Item "$PSScriptRoot\anim" $target -Recurse -Force
+Write-Host "Installed in $target"

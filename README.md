@@ -1,0 +1,32 @@
+# Oxygen Not Included mods
+
+| Mod | What it does |
+|---|---|
+| [Multi-Pipe](MultiPipe) | One pipe with four separate channels, each with its own liquid or gas. Three sizes, up to 40 kg/s of liquid per channel. |
+| [Storage Network](StorageNetwork) | Digital storage for solids, liquids and gases, with importers, exporters, terminals and autocrafting. Inspired by Refined Storage for Minecraft. |
+
+**Multi-Pipe**
+
+![Multi-Pipes in three sizes for liquid and gas](MultiPipe/art/preview.png)
+
+**Storage Network**
+
+![Controller, drives, terminal, importers and exporters](StorageNetwork/art/preview.png)
+
+## Install
+
+1. Download the zip of the mod from [Releases](https://github.com/Tntdruid/oxygen-not-included-mods/releases).
+2. Close the game, and unpack the zip in `Documents\Klei\OxygenNotIncluded\mods\Local` (create `Local` if it is missing), so you get `mods\Local\MultiPipe\mod.yaml`.
+3. Start the game and turn the mod on under Mods.
+
+Made for game build 766861 or newer. The mods are early versions: keep a copy of your save, and read the rules in the README of each mod before removing it from a save.
+
+## Development
+
+Each mod has its own folder with source, tests, graphics, README and changelog. `install.ps1` tests, builds and installs it; change `$target` in it, and `GameManaged` in the `.csproj`, if your folders are elsewhere. Needs the .NET SDK and the game.
+
+Each mod has its own version and release, tagged `<Mod>-v<version>`.
+
+## License
+
+[MIT](LICENSE). Not affiliated with Klei Entertainment.

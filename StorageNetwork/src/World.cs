@@ -1,0 +1,365 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+
+namespace StorageNetwork
+{
+    /// <summary>The network of the loaded game. Runs once per second, together with the game's conveyor rails.</summary>
+    public static class StorageWorld
+    {
+        private static SolidConduitFlow flow;
+
+        public static Network Net { get; private set; }
+
+        /// <summary>Starts over when another save has been loaded.</summary>
+        public static Network Attach()
+        {
+            if (Net != null && flow == Game.Instance.solidConduitFlow) return Net;
+            flow = Game.Instance.solidConduitFlow;
+            var net = new Network(cell => new[]
+            {
+                Grid.CellLeft(cell), Grid.CellRight(cell), Grid.CellAbove(cell), Grid.CellBelow(cell)
+            });
+            flow.AddConduitUpdater(dt => net.Step());
+            return Net = net;
+        }
+    }
+
+    /// <summary>Moves items between the game's own storages, so temperature, germs and freshness follow along.</summary>
+    public static class Goods
+    {
+        /// <summary>What nobody is on the way to fetch.</summary>
+        public static float Available(Pickupable item)
+        {
+            if (item == null || item.wasAbsorbed || item.IsEntombed || item.KPrefabID.HasTag(GameTags.MarkedForMove)) return 0f;
+            return item.UnreservedFetchAmount;
+        }
+
+        /// <summary>Moves part of an item, stored or lying loose, and returns the moved mass.</summary>
+        public static float Move(Pickupable item, Storage target, float limit, float budget)
+        {
+            PrimaryElement element = item.PrimaryElement;
+            float mass = Network.Portion(Available(item), element.MassPerUnit, limit, budget);
+            if (mass <= 0f) return 0f;
+            Storage source = item.storage;
+            if (!element.Element.IsSolid)
+            {
+                // Mixed by the game's own rules, so a drive has one pile of each liquid or gas.
+                SimHashes id = element.ElementID;
+                source.ConsumeAndGetDisease(element.Element.tag, mass, out float taken, out Klei.SimUtil.DiseaseInfo germs, out float temperature);
+                if (taken > 0f) target.AddElement(id, taken, temperature, germs.idx, germs.count, do_disease_transfer: false);
+                return taken;
+            }
+            if (mass >= element.Mass - Network.Epsilon)
+            {
+                mass = element.Mass;
+                if (source == null) target.Store(item.gameObject, hide_popups: true);
+                else if (!source.Transfer(item.gameObject, target, block_events: false, hide_popups: true)) return 0f;
+                return mass;
+            }
+            Pickupable part = item.Take(mass);
+            if (part == null) return 0f;
+            mass = part.PrimaryElement.Mass;
+            target.Store(part.gameObject, hide_popups: true);
+            if (source != null && part != item)
+            {
+                source.Trigger((int)GameHashes.OnStorageChange, item.gameObject);
+                source.OnStorageChange?.Invoke(item.gameObject);
+            }
+            return mass;
+        }
+    }
+
+    /// <summary>Finds what a building has to give and what it needs.</summary>
+    public static class Machine
+    {
+        private static readonly AccessTools.FieldRef<ManualDeliveryKG, Storage> DeliveryStorage =
+            AccessTools.FieldRefAccess<ManualDeliveryKG, Storage>("storage");
+        private static readonly AccessTools.FieldRef<ManualDeliveryKG, bool> UserPaused =
+            AccessTools.FieldRefAccess<ManualDeliveryKG, bool>("userPaused");
+        private static readonly System.Action<ComplexFabricator> CancelFetches =
+            AccessTools.MethodDelegate<System.Action<ComplexFabricator>>(AccessTools.Method(typeof(ComplexFabricator), "CancelFetches"));
+
+        private static readonly ObjectLayer[] Layers = { ObjectLayer.Building, ObjectLayer.FoundationTile };
+
+        /// <summary>
+        /// The building that an importer or exporter in this cell serves: the one it stands on, or, when it sits inside a
+        /// floor, ceiling or wall, the one next to it.
+        /// </summary>
+        public static BuildingComplete At(int cell)
+        {
+            BuildingComplete here = In(cell);
+            if (here != null || !Grid.Foundation[cell]) return here;
+            // The machine on the floor comes first.
+            foreach (int next in new[] { Grid.CellAbove(cell), Grid.CellBelow(cell), Grid.CellLeft(cell), Grid.CellRight(cell) })
+            {
+                if (!Grid.IsValidCell(next)) continue;
+                BuildingComplete beside = In(next);
+                if (beside != null) return beside;
+            }
+            return null;
+        }
+
+        /// <summary>The finished building in this cell that is not part of the network itself.</summary>
+        private static BuildingComplete In(int cell)
+        {
+            foreach (ObjectLayer layer in Layers)
+            {
+                GameObject go = Grid.Objects[cell, (int)layer];
+                if (go == null) continue;
+                var building = go.GetComponent<BuildingComplete>();
+                if (building != null && go.GetComponent<NetworkDevice>() == null && go.GetComponent<Storage>() != null) return building;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Finished products, and what duplicants may take out of the building, but never its own ingredients or fuel.
+        /// Also what lies loose in front of it, since most machines drop their products on the floor.
+        /// </summary>
+        public static void CollectOffers(int cell, HashSet<Tag> accepted, List<IOffer> offers)
+        {
+            BuildingComplete building = At(cell);
+            if (building == null) { CollectLoose(cell, accepted, offers); return; }
+            var fabricator = building.GetComponent<ComplexFabricator>();
+            var deliveries = building.GetComponents<ManualDeliveryKG>();
+            foreach (Storage storage in building.GetComponents<Storage>())
+            {
+                bool products = fabricator != null && storage == fabricator.outStorage
+                    && storage != fabricator.inStorage && storage != fabricator.buildStorage;
+                if (!products && (fabricator != null || !storage.allowItemRemoval)) continue;
+                foreach (GameObject go in storage.items)
+                {
+                    var item = go == null ? null : go.GetComponent<Pickupable>();
+                    if (item == null || !accepted.Contains(item.KPrefabID.PrefabTag)) continue;
+                    bool needed = false;
+                    foreach (ManualDeliveryKG delivery in deliveries)
+                        needed |= DeliveryStorage(delivery) == storage && item.KPrefabID.HasTag(delivery.RequestedItemTag);
+                    if (!needed) offers.Add(new Offer(item));
+                }
+            }
+            foreach (int covered in building.PlacementCells) CollectLoose(covered, accepted, offers);
+            if (fabricator == null || fabricator.storeProduced) return;
+            // Some machines throw their products out beside themselves, from where they fall to the floor.
+            int drop = Grid.PosToCell(Grid.CellToPosCCC(Grid.PosToCell(building), Grid.SceneLayer.Ore) + fabricator.outputOffset);
+            for (int i = 0; i < 4 && Grid.IsValidCell(drop) && !Grid.Solid[drop]; i++, drop = Grid.CellBelow(drop))
+                if (System.Array.IndexOf(building.PlacementCells, drop) < 0) CollectLoose(drop, accepted, offers);
+        }
+
+        /// <summary>The mass of finished products that an importer in this cell has yet to fetch.</summary>
+        public static Dictionary<int, float> Products(int cell, HashSet<Tag> products)
+        {
+            var offers = new List<IOffer>();
+            CollectOffers(cell, products, offers);
+            var sums = new Dictionary<int, float>();
+            foreach (IOffer offer in offers)
+            {
+                sums.TryGetValue(offer.Kind, out float mass);
+                sums[offer.Kind] = mass + ((Offer)offer).Mass;
+            }
+            return sums;
+        }
+
+        /// <summary>Everything in the importer's own buffer, also what is no longer chosen. An emptied pipe buffer leaves a pile of nothing.</summary>
+        public static void CollectStored(Storage storage, List<IOffer> offers)
+        {
+            foreach (GameObject go in storage.items)
+            {
+                var item = go == null ? null : go.GetComponent<Pickupable>();
+                if (item != null && item.PrimaryElement.Mass > Network.Epsilon) offers.Add(new Offer(item));
+            }
+        }
+
+        /// <summary>What lies in a terminal but is no longer chosen.</summary>
+        public static void CollectReturns(Storage storage, HashSet<Tag> accepted, List<IOffer> offers)
+        {
+            foreach (GameObject go in storage.items)
+            {
+                var item = go == null ? null : go.GetComponent<Pickupable>();
+                if (item != null && item.PrimaryElement.Mass > Network.Epsilon && !accepted.Contains(item.KPrefabID.PrefabTag)) offers.Add(new Offer(item));
+            }
+        }
+
+        /// <summary>The chosen items a terminal is short of and the network has in stock.</summary>
+        public static void CollectRefills(Storage storage, HashSet<Tag> accepted, float keep, List<IDrive> drives, List<IWish> wishes)
+        {
+            HashSet<Tag> stock = Stocked(drives, accepted);
+            float room = storage.RemainingCapacity();
+            foreach (Tag tag in stock)
+            {
+                float mass = Mathf.Min(room, Network.Refill(storage.GetMassAvailable(tag), keep, FetchChore.GetMassPerUnit(tag)));
+                if (mass <= Network.Epsilon) continue;
+                room -= mass;
+                wishes.Add(new Wish(storage, tag, mass, accepted, null, null));
+            }
+        }
+
+        /// <summary>Which of the chosen items the drives hold.</summary>
+        public static HashSet<Tag> Stocked(List<IDrive> drives, HashSet<Tag> accepted)
+        {
+            var stock = new HashSet<Tag>();
+            foreach (IDrive drive in drives)
+                foreach (GameObject go in ((Drive)drive).Storage.items)
+                    if (go != null) stock.Add(go.PrefabID());
+            stock.IntersectWith(accepted);
+            return stock;
+        }
+
+        /// <summary>Everything the network holds of an item, also in terminals and importers.</summary>
+        public static float InStock(Group group, Tag tag)
+        {
+            float mass = 0f;
+            foreach (IDrive drive in group.Drives) mass += ((Drive)drive).Storage.GetMassAvailable(tag);
+            foreach (IPort port in group.Ports) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
+            return mass;
+        }
+
+        private static void CollectLoose(int cell, HashSet<Tag> accepted, List<IOffer> offers)
+        {
+            GameObject first = Grid.Objects[cell, (int)ObjectLayer.Pickupables];
+            if (first == null) return;
+            for (ObjectLayerListItem entry = first.GetComponent<Pickupable>()?.objectLayerListItem; entry != null; entry = entry.nextItem)
+            {
+                Pickupable item = entry.pickupable;
+                if (item != null && item.storage == null && accepted.Contains(item.KPrefabID.PrefabTag)) offers.Add(new Offer(item));
+            }
+        }
+
+        /// <summary>The storages that <see cref="CollectWishes"/> fills in the building at this cell.</summary>
+        public static HashSet<Storage> Supplied(int cell)
+        {
+            var storages = new HashSet<Storage>();
+            BuildingComplete building = At(cell);
+            if (building == null) return storages;
+            var fabricator = building.GetComponent<ComplexFabricator>();
+            if (fabricator != null) storages.Add(fabricator.inStorage);
+            foreach (ManualDeliveryKG delivery in building.GetComponents<ManualDeliveryKG>()) storages.Add(DeliveryStorage(delivery));
+            var filter = building.GetComponent<TreeFilterable>();
+            if (storages.Count == 0 && filter != null) storages.Add(filter.GetFilterStorage());
+            storages.Remove(null);
+            return storages;
+        }
+
+        public static void CollectWishes(int cell, HashSet<Tag> accepted, List<IWish> wishes)
+        {
+            BuildingComplete building = At(cell);
+            if (building == null) return;
+            bool machine = false;
+
+            var fabricator = building.GetComponent<ComplexFabricator>();
+            if (fabricator != null)
+            {
+                machine = true;
+                var missing = new Dictionary<Tag, float>();
+                foreach (ComplexRecipe recipe in fabricator.GetRecipes())
+                {
+                    int count = fabricator.GetRecipePrefetchCount(recipe);
+                    if (count <= 0) continue;
+                    foreach (ComplexRecipe.RecipeElement ingredient in recipe.ingredients)
+                    {
+                        missing.TryGetValue(ingredient.material, out float units);
+                        missing[ingredient.material] = units + ingredient.amount * count;
+                    }
+                }
+                foreach (KeyValuePair<Tag, float> need in missing)
+                {
+                    float units = need.Value - fabricator.inStorage.GetAmountAvailable(need.Key);
+                    if (units < PICKUPABLETUNING.MINIMUM_PICKABLE_AMOUNT) continue;
+                    wishes.Add(new Wish(fabricator.inStorage, need.Key, units * FetchChore.GetMassPerUnit(need.Key), accepted,
+                        fabricator.ForbiddenTags, () =>
+                        {
+                            // Duplicants already on their way would bring the same again. What is still missing is ordered anew.
+                            CancelFetches(fabricator);
+                            fabricator.SetQueueDirty();
+                        }));
+                }
+            }
+
+            foreach (ManualDeliveryKG delivery in building.GetComponents<ManualDeliveryKG>())
+            {
+                machine = true;
+                Storage storage = DeliveryStorage(delivery);
+                // Paused by the player means "no duplicants"; paused by the machine means it does not want the item.
+                if (storage == null || !delivery.RequestedItemTag.IsValid || (delivery.IsPaused && !UserPaused(delivery))) continue;
+                var operational = building.GetComponent<Operational>();
+                if (operational != null && !operational.MeetsRequirements(delivery.operationalRequirement)) continue;
+                float stored = storage.GetMassAvailable(delivery.RequestedItemTag);
+                // Refill in portions rather than a crumb every second, but always before duplicants are asked.
+                if (stored >= Mathf.Max(delivery.refillMass, delivery.capacity * 0.9f)) continue;
+                wishes.Add(new Wish(storage, delivery.RequestedItemTag, delivery.capacity - stored, accepted, delivery.ForbiddenTags,
+                    () => delivery.AbortDelivery("Storage Network")));
+            }
+            if (machine) return;
+
+            // Lockers, refrigerators, conveyor loaders and the like: whatever they are set to accept.
+            var filter = building.GetComponent<TreeFilterable>();
+            if (filter == null) return;
+            Storage locker = filter.GetFilterStorage();
+            float capacity = locker.capacityKg, held = locker.MassStored();
+            var control = building.GetComponent<IUserControlledCapacity>();
+            if (control != null)
+            {
+                capacity = Mathf.Min(capacity, control.UserMaxCapacity);
+                held = control.AmountStored;
+            }
+            if (capacity - locker.storageFullMargin - held <= Network.Epsilon) return;
+            var both = new HashSet<Tag>(filter.AcceptedTags);
+            both.IntersectWith(accepted);
+            if (both.Count > 0) wishes.Add(new Wish(locker, Tag.Invalid, capacity - held, both, null, null));
+        }
+
+        private sealed class Offer : IOffer
+        {
+            private readonly Pickupable item;
+            public int Kind { get; }
+
+            public Offer(Pickupable item)
+            {
+                this.item = item;
+                Kind = item.KPrefabID.PrefabTag.GetHash();
+            }
+
+            public float Mass => item.PrimaryElement.Mass;
+
+            public float MoveTo(IDrive drive, float limit, float budget) =>
+                item == null ? 0f : Goods.Move(item, ((Drive)drive).Storage, limit, budget);
+        }
+
+        private sealed class Wish : IWish
+        {
+            private readonly Storage target;
+            private readonly Tag tag;
+            private readonly HashSet<Tag> accepted;
+            private readonly Tag[] forbidden;
+            private readonly System.Action delivered;
+            public float Mass { get; }
+
+            public Wish(Storage target, Tag tag, float mass, HashSet<Tag> accepted, Tag[] forbidden, System.Action delivered)
+            {
+                this.target = target;
+                this.tag = tag;
+                Mass = mass;
+                this.accepted = accepted;
+                this.forbidden = forbidden;
+                this.delivered = delivered;
+            }
+
+            public float TakeFrom(IDrive drive, float limit, float budget)
+            {
+                List<GameObject> items = ((Drive)drive).Storage.items;
+                float moved = 0f;
+                for (int i = items.Count - 1; i >= 0 && limit - moved > Network.Epsilon; i--)
+                {
+                    if (i >= items.Count || items[i] == null) continue;
+                    var item = items[i].GetComponent<Pickupable>();
+                    if (item == null || !accepted.Contains(item.KPrefabID.PrefabTag)) continue;
+                    if (tag.IsValid && !item.KPrefabID.HasTag(tag)) continue;
+                    if (forbidden != null && item.KPrefabID.HasAnyTags(forbidden)) continue;
+                    moved += Goods.Move(item, target, limit - moved, budget - moved);
+                }
+                if (moved > 0f) delivered?.Invoke();
+                return moved;
+            }
+        }
+    }
+}

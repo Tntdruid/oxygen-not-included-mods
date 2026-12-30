@@ -1,0 +1,594 @@
+using System.Collections.Generic;
+using System.Linq;
+using KSerialization;
+using UnityEngine;
+
+namespace StorageNetwork
+{
+    /// <summary>Draws the cable joined to its neighbours. On the finished cable and on its blueprint.</summary>
+    public class CableVisual : KMonoBehaviour
+    {
+        [SerializeField] public bool isBlueprint;
+        private int cell;
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            cell = Grid.PosToCell(this);
+            Refresh(null);
+            RefreshNeighbours(null);
+        }
+
+        protected override void OnCleanUp()
+        {
+            RefreshNeighbours(this);
+            base.OnCleanUp();
+        }
+
+        private static CableVisual At(int cell, CableVisual removed)
+        {
+            if (!Grid.IsValidCell(cell)) return null;
+            GameObject go = Grid.Objects[cell, (int)CableConfig.Layer];
+            if (go == null) return null;
+            var visual = go.GetComponent<CableVisual>();
+            return visual == removed ? null : visual;
+        }
+
+        private void RefreshNeighbours(CableVisual removed)
+        {
+            foreach (int other in new[] { Grid.CellLeft(cell), Grid.CellRight(cell), Grid.CellAbove(cell), Grid.CellBelow(cell) })
+                At(other, removed)?.Refresh(removed);
+        }
+
+        private void Refresh(CableVisual removed)
+        {
+            string name = "";
+            if (At(Grid.CellLeft(cell), removed) != null) name += "L";
+            if (At(Grid.CellRight(cell), removed) != null) name += "R";
+            if (At(Grid.CellAbove(cell), removed) != null) name += "U";
+            if (At(Grid.CellBelow(cell), removed) != null) name += "D";
+            if (name == "") name = "None";
+            if (isBlueprint) Look.Play(this, name + "_place", name);
+            else Look.Play(this, name);
+        }
+    }
+
+    public static class Look
+    {
+        /// <summary>Plays the first of the animations that the graphics have.</summary>
+        public static void Play(Component target, params string[] names)
+        {
+            var anim = target.GetComponent<KBatchedAnimController>();
+            foreach (string name in names)
+                if (anim.HasAnimation(name)) { anim.Play(name, KAnim.PlayMode.Loop); return; }
+        }
+    }
+
+    public class Cable : KMonoBehaviour
+    {
+        private Network net;
+        private int cell;
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            cell = Grid.PosToCell(this);
+            net = StorageWorld.Attach();
+            net.AddCable(cell);
+        }
+
+        protected override void OnCleanUp()
+        {
+            net?.RemoveCable(cell);
+            base.OnCleanUp();
+        }
+    }
+
+    /// <summary>A building on the network, with a status line and an on/off look.</summary>
+    public abstract class NetworkDevice : KMonoBehaviour, IDevice, IRender1000ms
+    {
+        private static StatusItem status;
+        private Network net;
+
+        public int[] Cells { get; private set; }
+        /// <summary>The game's own priority; emergency (!!) is above 9.</summary>
+        public int Priority
+        {
+            get
+            {
+                PrioritySetting setting = GetComponent<Prioritizable>().GetMasterPriority();
+                return (int)setting.priority_class * 10 + setting.priority_value;
+            }
+        }
+        public Group Group => net?.Find(this);
+        protected bool Online { get { Group group = Group; return group != null && group.Online; } }
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            Cells = GetComponent<Building>().PlacementCells;
+            net = StorageWorld.Attach();
+            net.Add(this);
+            if (status == null)
+                status = new StatusItem("StorageNetworkDevice", "", "", "", StatusItem.IconType.Info, NotificationType.Neutral,
+                    false, OverlayModes.None.ID, 129022, false, (text, data) => ((NetworkDevice)data).Describe());
+            GetComponent<KSelectable>().AddStatusItem(status, this);
+            Render1000ms(0f);
+        }
+
+        /// <summary>The game never lets duplicants or sweepers carry between storages with the same id, so nothing goes in circles.</summary>
+        protected void ShareId(Storage storage)
+        {
+            Group group = Group;
+            storage.storageNetworkID = group == null ? -1 : group.Id;
+        }
+
+        protected override void OnCleanUp()
+        {
+            net?.Remove(this);
+            net = null;
+            base.OnCleanUp();
+        }
+
+        public void Render1000ms(float dt)
+        {
+            Refresh();
+            PortIcon.Refresh(this);
+        }
+
+        protected abstract void Refresh();
+        protected abstract string Describe();
+    }
+
+    public class StorageController : NetworkDevice, IController
+    {
+        public const float BaseWatts = 120f, PortWatts = 10f;
+
+        private Operational operational;
+        private EnergyConsumer consumer;
+        private MeterController meter;
+        private bool? shown;
+
+        public bool Powered => operational != null && operational.IsOperational;
+
+        protected override void OnSpawn()
+        {
+            operational = GetComponent<Operational>();
+            consumer = GetComponent<EnergyConsumer>();
+            meter = new MeterController(GetComponent<KBatchedAnimController>(), "meter_target", "meter", Meter.Offset.Infront,
+                Grid.SceneLayer.NoLayer);
+            base.OnSpawn();
+        }
+
+        protected override void Refresh()
+        {
+            Group group = Group;
+            float watts = BaseWatts;
+            if (group != null) watts += group.Drives.Sum(drive => ((Drive)drive).watts) + group.Ports.Count * PortWatts;
+            consumer.BaseWattageRating = watts;
+            operational.SetActive(Powered);
+            if (shown != Powered)
+            {
+                shown = Powered;
+                Look.Play(this, Powered ? "on" : "off");
+            }
+            Fill(group, out float stored, out float capacity);
+            meter.SetPositionPercent(capacity > 0f ? stored / capacity : 0f);
+        }
+
+        private static void Fill(Group group, out float stored, out float capacity)
+        {
+            stored = capacity = 0f;
+            if (group == null) return;
+            foreach (IDrive drive in group.Drives)
+            {
+                stored += ((Drive)drive).Storage.MassStored();
+                capacity += ((Drive)drive).Storage.capacityKg;
+            }
+        }
+
+        protected override string Describe()
+        {
+            Group group = Group;
+            if (group == null) return ModStrings.NoCable;
+            Fill(group, out float stored, out float capacity);
+            string text = string.Format(ModStrings.Summary, GameUtil.GetFormattedMass(stored), GameUtil.GetFormattedMass(capacity),
+                group.Drives.Count, group.Ports.Count);
+            var totals = new Dictionary<Tag, float>();
+            foreach (IDrive drive in group.Drives)
+                foreach (GameObject go in ((Drive)drive).Storage.items)
+                {
+                    if (go == null) continue;
+                    Tag tag = go.PrefabID();
+                    totals.TryGetValue(tag, out float mass);
+                    totals[tag] = mass + go.GetComponent<PrimaryElement>().Mass;
+                }
+            const int most = 10;
+            foreach (KeyValuePair<Tag, float> item in totals.OrderByDescending(t => t.Value).Take(most))
+                text += "\n    " + item.Key.ProperName() + ": " + GameUtil.GetFormattedMass(item.Value);
+            if (totals.Count > most) text += "\n    " + string.Format(ModStrings.More, totals.Count - most);
+            return text;
+        }
+    }
+
+    /// <summary>Holds the chosen items ready for duplicants. Its filter list shows what the whole network has.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class StorageTerminal : StoragePort, IImporter, IExporter, ISingleSliderControl
+    {
+        private const float MinKeep = 1f, MaxKeep = 1000f;
+
+        [Serialize] private float keep = 100f;
+
+        protected override string Idle => string.Format(ModStrings.Keeping, GameUtil.GetFormattedMass(keep));
+        protected override bool NeedsBuilding => false;
+
+        protected override void OnSpawn()
+        {
+            keep = Mathf.Clamp(keep, MinKeep, MaxKeep);
+            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+            base.OnSpawn();
+        }
+
+        private void OnCopySettings(object data)
+        {
+            var source = (data as GameObject)?.GetComponent<StorageTerminal>();
+            if (source != null) keep = source.keep;
+        }
+
+        protected override void Refresh()
+        {
+            base.Refresh();
+            ShareId(Storage);
+        }
+
+        protected override string DescribeTarget() => ModStrings.TerminalTarget;
+
+        public List<IOffer> Offers()
+        {
+            var offers = new List<IOffer>();
+            Machine.CollectReturns(Storage, Accepted, offers);
+            return offers;
+        }
+
+        public List<IWish> Wishes()
+        {
+            var wishes = new List<IWish>();
+            if (Accepted.Count > 0) Machine.CollectRefills(Storage, Accepted, keep, Group.DrivesFor(Form), wishes);
+            return wishes;
+        }
+
+        public string SliderTitleKey => ModStrings.KeepTitleKey;
+        public string SliderUnits => STRINGS.UI.UNITSUFFIXES.MASS.KILOGRAM;
+        public int SliderDecimalPlaces(int index) => 0;
+        public float GetSliderMin(int index) => MinKeep;
+        public float GetSliderMax(int index) => MaxKeep;
+        public float GetSliderValue(int index) => keep;
+        public void SetSliderValue(float value, int index) => keep = value;
+        public string GetSliderTooltipKey(int index) => ModStrings.KeepTooltipKey;
+        public string GetSliderTooltip(int index) => Strings.Get(ModStrings.KeepTooltipKey);
+    }
+
+    /// <summary>Holds goods of one form for the network.</summary>
+    public abstract class Drive : NetworkDevice, IDrive
+    {
+        [SerializeField] public Form form;
+        [SerializeField] public float watts = 20f;
+
+        private MeterController meter;
+        private bool? shown;
+
+        public Form Form => form;
+        public Storage Storage { get; private set; }
+        public float Free => Storage.RemainingCapacity();
+
+        public bool Has(int kind)
+        {
+            foreach (GameObject go in Storage.items)
+                if (go != null && go.PrefabID().GetHash() == kind) return true;
+            return false;
+        }
+
+        protected override void OnPrefabInit()
+        {
+            base.OnPrefabInit();
+            Storage = GetComponent<Storage>();
+        }
+
+        protected override void OnSpawn()
+        {
+            meter = new MeterController(GetComponent<KBatchedAnimController>(), "meter_target", "meter", Meter.Offset.Infront,
+                Grid.SceneLayer.NoLayer);
+            base.OnSpawn();
+        }
+
+        protected override void Refresh()
+        {
+            bool online = Online;
+            if (shown != online)
+            {
+                shown = online;
+                Look.Play(this, online ? "on" : "off");
+            }
+            meter.SetPositionPercent(Mathf.Clamp01(Storage.MassStored() / Storage.capacityKg));
+        }
+
+        protected override string Describe() => Group == null ? ModStrings.NoCable : Online ? ModStrings.Online : ModStrings.Offline;
+    }
+
+    /// <summary>Holds liquids or gases. Only importers and exporters use it.</summary>
+    public class FluidDrive : Drive { }
+
+    /// <summary>An ordinary storage as far as the game is concerned, so duplicants and auto-sweepers can use it.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class DiskDrive : Drive
+    {
+        /// <summary>Set by the player: duplicants must use a terminal instead of walking to the drive.</summary>
+        [Serialize] private bool networkOnly;
+
+        private FilteredStorage deliveries;
+        private bool wasFull;
+
+        protected override void OnPrefabInit()
+        {
+            base.OnPrefabInit();
+            // Lets duplicants deliver what is chosen in the filter, like an ordinary storage. The network ignores the filter.
+            deliveries = new FilteredStorage(this, null, null, false, Db.Get().ChoreTypes.StorageFetch);
+            deliveries.SetHasMeter(false);
+        }
+
+        protected override void OnCleanUp()
+        {
+            deliveries.CleanUp();
+            base.OnCleanUp();
+        }
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            deliveries.FilterChanged();
+            Subscribe((int)GameHashes.RefreshUserMenu, OnRefreshUserMenu);
+            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+            if (networkOnly) SetNetworkOnly(true);
+        }
+
+        private void SetNetworkOnly(bool value)
+        {
+            networkOnly = value;
+            Storage.allowItemRemoval = !value;
+            Storage.RenotifyAll(); // the items carry the permission as a tag
+        }
+
+        private void OnCopySettings(object data)
+        {
+            var source = (data as GameObject)?.GetComponent<DiskDrive>();
+            if (source != null && source.networkOnly != networkOnly) SetNetworkOnly(source.networkOnly);
+        }
+
+        private void OnRefreshUserMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            "action_move_to_storage", networkOnly ? ModStrings.AllowPickup : ModStrings.ForbidPickup,
+            () => SetNetworkOnly(!networkOnly), Action.NumActions, null, null, null,
+            networkOnly ? ModStrings.AllowPickupTooltip : ModStrings.ForbidPickupTooltip));
+
+        protected override void Refresh()
+        {
+            base.Refresh();
+            ShareId(Storage);
+            // The network can fill the drive while a delivery is ordered: call it off.
+            bool full = Free <= Network.Epsilon;
+            if (full && !wasFull) deliveries.FilterChanged();
+            wasFull = full;
+        }
+
+        protected override string Describe() =>
+            base.Describe()
+            + "\n" + (GetComponent<TreeFilterable>().AcceptedTags.Count == 0 ? ModStrings.NoDeliveries : ModStrings.Deliveries)
+            + (networkOnly ? "\n" + ModStrings.PickupForbidden : "");
+    }
+
+    public abstract class StoragePort : NetworkDevice, IPort
+    {
+        private int cell;
+        private TreeFilterable filter;
+        private bool? shown;
+
+        [SerializeField] public Form form;
+        public Form Form => form;
+        public PortState State { get; set; }
+        public Storage Storage { get; private set; }
+        public int Cell => cell;
+        private static readonly HashSet<Tag> None = new HashSet<Tag>();
+        /// <summary>The importers on a pipe have no filter: they take what comes.</summary>
+        public HashSet<Tag> Accepted => filter == null ? None : filter.AcceptedTags;
+
+        protected override void OnPrefabInit()
+        {
+            base.OnPrefabInit();
+            Storage = GetComponent<Storage>();
+        }
+
+        protected override void OnSpawn()
+        {
+            cell = Grid.PosToCell(this);
+            filter = GetComponent<TreeFilterable>();
+            base.OnSpawn();
+        }
+
+        protected override void Refresh()
+        {
+            if (shown == Online) return;
+            shown = Online;
+            Look.Play(this, Online ? "on" : "off");
+        }
+
+        protected abstract string Idle { get; }
+        /// <summary>Without a choice of its own it does what an Autocrafter needs.</summary>
+        protected virtual bool Automatic => false;
+        protected abstract bool NeedsBuilding { get; }
+
+        protected virtual string DescribeTarget()
+        {
+            BuildingComplete building = Machine.At(cell);
+            return building != null ? string.Format(ModStrings.Target, building.GetProperName())
+                : NeedsBuilding ? ModStrings.NeedsTarget : ModStrings.NoTarget;
+        }
+
+        protected override string Describe()
+        {
+            BuildingComplete building = Machine.At(cell);
+            string text = DescribeTarget();
+            switch (State)
+            {
+                case PortState.NoCable: return text + "\n" + ModStrings.NoCable;
+                case PortState.Offline: return text + "\n" + ModStrings.Offline;
+                case PortState.NoDrive: return text + "\n" + ModStrings.NoDriveFor(form);
+                case PortState.Full: return text + "\n" + ModStrings.Full;
+                case PortState.Missing: return text + "\n" + ModStrings.Missing;
+                case PortState.Working: return text + "\n" + ModStrings.Working;
+            }
+            if (Automatic) return text + "\n" + ModStrings.CraftServed;
+            if (filter != null && Accepted.Count == 0) return text + "\n" + (this is StorageTerminal ? ModStrings.NoneKept : this is Autocrafter ? ModStrings.NoneCrafted : ModStrings.NoFilter);
+            return NeedsBuilding && building == null ? ModStrings.NeedsTarget : text + "\n" + Idle;
+        }
+    }
+
+    public class StorageImporter : StoragePort, IImporter
+    {
+        protected override string Idle => ModStrings.NothingToImport;
+        protected override bool Automatic => Accepted.Count == 0 && Autocrafter.Products(Group, Cell).Count > 0;
+        protected override bool NeedsBuilding => false;
+
+        /// <summary>On its own an importer is a drop-off for duplicants, with a small buffer on the way to the drives.</summary>
+        private const float Buffer = 1000f;
+        private FilteredStorage deliveries;
+
+        protected override void OnPrefabInit()
+        {
+            base.OnPrefabInit();
+            deliveries = new FilteredStorage(this, null, null, false, Db.Get().ChoreTypes.StorageFetch);
+            deliveries.SetHasMeter(false);
+        }
+
+        protected override void OnCleanUp()
+        {
+            deliveries.CleanUp();
+            base.OnCleanUp();
+        }
+
+        protected override void Refresh()
+        {
+            base.Refresh();
+            ShareId(Storage);
+            float capacity = Online && Group.DrivesFor(Form).Count > 0 && Machine.At(Cell) == null ? Buffer : 0f;
+            if (Storage.capacityKg == capacity) return;
+            Storage.capacityKg = capacity;
+            deliveries.FilterChanged();
+        }
+
+        public List<IOffer> Offers()
+        {
+            var offers = new List<IOffer>();
+            Machine.CollectStored(Storage, offers);
+            HashSet<Tag> wanted = Autocrafter.Products(Group, Cell);
+            wanted.UnionWith(Accepted);
+            if (wanted.Count > 0) Machine.CollectOffers(Cell, wanted, offers);
+            return offers;
+        }
+    }
+
+    public class StorageExporter : StoragePort, IExporter
+    {
+        protected override string Idle => ModStrings.NothingNeeded;
+        protected override bool Automatic => Accepted.Count == 0 && Autocrafter.Ingredients(Group, Cell).Count > 0;
+        protected override bool NeedsBuilding => true;
+
+        private HashSet<Tag> Wanted => Accepted.Count > 0 ? Accepted : Autocrafter.Ingredients(Group, Cell);
+        private HashSet<Storage> supplied = new HashSet<Storage>();
+        private HashSet<Tag> goods = new HashSet<Tag>();
+
+        protected override void Refresh()
+        {
+            base.Refresh();
+            supplied = Machine.Supplied(Cell);
+            goods = Wanted;
+        }
+
+        /// <summary>Whether an exporter of this network brings the item to that storage.</summary>
+        public static bool Supplies(Group group, Storage target, Tag item)
+        {
+            foreach (IPort port in group.Ports)
+                if (port is StorageExporter exporter && exporter.supplied.Contains(target) && exporter.goods.Contains(item)) return group.Online;
+            return false;
+        }
+
+        public List<IWish> Wishes()
+        {
+            var wishes = new List<IWish>();
+            HashSet<Tag> wanted = Wanted;
+            if (wanted.Count > 0) Machine.CollectWishes(Cell, wanted, wishes);
+            return wishes;
+        }
+    }
+
+    /// <summary>Empties a pipe into the network. The game's own pipe input fills the buffer.</summary>
+    public class FluidImporter : StoragePort, IImporter
+    {
+        protected override string Idle => ModStrings.PipeEmpty;
+        protected override bool NeedsBuilding => false;
+        protected override string DescribeTarget() => ModStrings.FromPipe;
+
+        public List<IOffer> Offers()
+        {
+            var offers = new List<IOffer>();
+            Machine.CollectStored(Storage, offers);
+            return offers;
+        }
+    }
+
+    /// <summary>Fills a pipe from the network. The game's own pipe output empties the buffer.</summary>
+    public class FluidExporter : StoragePort, IImporter, IExporter
+    {
+        private static readonly SimHashes[] Nothing = { SimHashes.Vacuum };
+        private ConduitDispenser output;
+
+        protected override string Idle => ModStrings.PipeFull;
+        protected override bool NeedsBuilding => false;
+        protected override string DescribeTarget() => ModStrings.ToPipe;
+
+        protected override void OnSpawn()
+        {
+            output = GetComponent<ConduitDispenser>();
+            base.OnSpawn();
+            GetComponent<TreeFilterable>().OnFilterChanged += tags => LimitOutput();
+            LimitOutput();
+        }
+
+        /// <summary>What is no longer chosen goes back to the drives and not into the pipe. An empty list would mean everything.</summary>
+        private void LimitOutput()
+        {
+            var elements = new List<SimHashes>();
+            foreach (Tag tag in Accepted)
+            {
+                Element element = ElementLoader.GetElement(tag);
+                if (element != null) elements.Add(element.id);
+            }
+            output.elementFilter = elements.Count > 0 ? elements.ToArray() : Nothing;
+        }
+
+        public List<IOffer> Offers()
+        {
+            var offers = new List<IOffer>();
+            Machine.CollectReturns(Storage, Accepted, offers);
+            return offers;
+        }
+
+        public List<IWish> Wishes()
+        {
+            var wishes = new List<IWish>();
+            List<IDrive> drives = Group.DrivesFor(Form);
+            int kinds = Machine.Stocked(drives, Accepted).Count;
+            // Several liquids or gases share the buffer, so they also share the pipe.
+            if (kinds > 0) Machine.CollectRefills(Storage, Accepted, Storage.capacityKg / kinds, drives, wishes);
+            return wishes;
+        }
+    }
+}

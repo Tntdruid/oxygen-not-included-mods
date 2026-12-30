@@ -1,0 +1,313 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using StorageNetwork;
+
+const int Coal = 1, Iron = 2;
+int failed = 0;
+void Check(string name, bool ok) { Console.WriteLine((ok ? "ok    " : "FAIL  ") + name); if (!ok) failed++; }
+bool Near(double a, double b) => Math.Abs(a - b) < 0.01;
+Network Line(int length)
+{
+    var net = new Network(cell => new[] { cell - 1, cell + 1 });
+    for (int i = 0; i < length; i++) net.AddCable(i);
+    return net;
+}
+void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
+
+{
+    var net = Line(5);
+    var power = new Controller(0); var drive = new Drive(1000, 1);
+    var from = new Importer(3); from.Pile[Coal] = 120;
+    var to = new Exporter(4) { Kind = Coal, Capacity = 70 };
+    foreach (IDevice d in new IDevice[] { power, drive, from, to }) net.Add(d);
+    net.Step();
+    Check("an importer moves 50 kg a second", Near(from.Pile[Coal], 70));
+    Steps(net, 5);
+    Check("the importer empties the pile and the exporter stops when full", Near(from.Pile[Coal], 0) && Near(to.Got, 70) && Near(drive.Total, 50));
+    Check("both are idle afterwards", from.State == PortState.Idle && to.State == PortState.Idle);
+    to.Got = 0; to.Kind = Iron; net.Step();
+    Check("a missing item is reported", to.State == PortState.Missing);
+    power.Powered = false; to.Kind = Coal; net.Step();
+    Check("nothing moves without power", Near(to.Got, 0) && to.State == PortState.Offline);
+    var spare = new Controller(2); net.Add(spare); net.Step();
+    Check("a second controller takes over", Near(to.Got, 50) && to.State == PortState.Working);
+}
+{
+    var net = Line(5);
+    var drive = new Drive(1000, 0); var from = new Importer(4); from.Pile[Coal] = 500;
+    var lonely = new Importer(9);
+    foreach (IDevice d in new IDevice[] { new Controller(0), drive, from, lonely }) net.Add(d);
+    net.Step(); net.RemoveCable(2); Steps(net, 3);
+    Check("a cut cable stops the far side", Near(drive.Total, 50) && from.State == PortState.Offline);
+    net.AddCable(2); net.Step();
+    Check("a joined network has one id", net.FindAt(0).Id == net.FindAt(4).Id && net.FindAt(0).Id < -1);
+    net.RemoveCable(2);
+    Check("separate networks have their own ids", net.FindAt(0).Id != net.FindAt(4).Id && net.FindAt(4).Id < -1);
+    net.AddCable(2);
+    Check("mending it starts again", Near(drive.Total, 100));
+    Check("a port without cable says so", lonely.State == PortState.NoCable);
+    net.Remove(drive); net.Step();
+    Check("a network without drives says so", from.State == PortState.NoDrive && Near(from.Pile[Coal], 400));
+}
+{
+    var net = new Network(cell => new[] { cell - 1, cell + 1 });
+    net.AddCable(0); net.AddCable(10);
+    var power = new Controller(0, 10); var from = new Importer(10); net.Add(power); net.Add(from);
+    Check("a building across two cables joins them", net.FindAt(0) == net.FindAt(10) && net.Find(from).Online);
+    net.Remove(power);
+    Check("and parts them when removed", net.FindAt(0) != net.FindAt(10));
+}
+{
+    var net = Line(4);
+    var a = new Drive(1000, 1); var b = new Drive(60, 2); b.Pile[Coal] = 40;
+    var from = new Importer(3); from.Pile[Coal] = 50;
+    foreach (IDevice d in new IDevice[] { new Controller(0), a, b, from }) net.Add(d);
+    net.Step();
+    Check("a drive with the same item is filled first, the rest goes on", Near(b.Total, 60) && Near(a.Total, 30));
+    var small = Line(2); var full = new Drive(10, 0); var more = new Importer(1); more.Pile[Iron] = 100;
+    foreach (IDevice d in new IDevice[] { new Controller(0), full, more }) small.Add(d);
+    Steps(small, 3);
+    Check("full drives are never overfilled", Near(full.Total, 10) && Near(more.Pile[Iron], 90) && more.State == PortState.Full);
+}
+{
+    var net = Line(3);
+    var drive = new Drive(1000, 0); drive.Pile[Coal] = 100;
+    var one = new Exporter(1) { Kind = Coal, Capacity = 1000 }; var two = new Exporter(2) { Kind = Coal, Capacity = 1000 };
+    foreach (IDevice d in new IDevice[] { new Controller(0), drive, one, two }) net.Add(d);
+    Steps(net, 1); drive.Pile[Coal] = 50; Steps(net, 1); drive.Pile[Coal] = 50; Steps(net, 1);
+    Check("exporters take turns when there is too little", Near(one.Got, 100) && Near(two.Got, 100));
+}
+{
+    var net = Line(4);
+    var drive = new Drive(1000, 0); drive.Pile[Coal] = 30;
+    var low = new Exporter(1) { Kind = Coal, Capacity = 1000 }; var high = new Exporter(2) { Kind = Coal, Capacity = 1000, Priority = 9 };
+    foreach (IDevice d in new IDevice[] { new Controller(0), drive, low, high }) net.Add(d);
+    for (int i = 0; i < 4; i++) { net.Step(); drive.Pile[Coal] = 30; }
+    Check("an exporter with higher priority always goes first", Near(high.Got, 120) && Near(low.Got, 0));
+}
+{
+    var net = Line(4);
+    var low = new Drive(1000, 0) { Priority = 1 }; var high = new Drive(60, 1) { Priority = 9 }; low.Pile[Coal] = 10;
+    var from = new Importer(2); from.Pile[Coal] = 100;
+    foreach (IDevice d in new IDevice[] { new Controller(0), low, high, from }) net.Add(d);
+    Steps(net, 2);
+    Check("a drive with higher priority is filled first", Near(high.Total, 60) && Near(low.Total, 50));
+    var to = new Exporter(3) { Kind = Coal, Capacity = 80 }; net.Add(to); Steps(net, 2);
+    Check("and emptied last", Near(low.Total, 0) && Near(high.Total, 30));
+}
+{
+    var net = Line(4);
+    var drive = new Drive(70, 0);
+    var low = new Importer(1); low.Pile[Coal] = 100; var high = new Importer(2) { Priority = 9 }; high.Pile[Iron] = 60;
+    foreach (IDevice d in new IDevice[] { new Controller(0), drive, low, high }) net.Add(d);
+    net.Step();
+    Check("an importer with higher priority gets the space first", Near(high.Pile[Iron], 10) && Near(low.Pile[Coal], 80));
+}
+{
+    Check("loose material moves by weight", Near(Network.Portion(80, 1, 30, 50), 30));
+    Check("countable items move whole", Near(Network.Portion(100, 20, 100, 50), 40));
+    Check("a heavy piece moves alone", Near(Network.Portion(400, 200, 1000, 50), 200));
+    Check("a heavy piece waits when something has moved", Near(Network.Portion(400, 200, 1000, 40), 0));
+    Check("a piece that does not fit stays", Near(Network.Portion(400, 200, 150, 50), 0));
+    Check("rounding does not lose a piece", Near(Network.Portion(0.3f, 0.1f, 0.3f, 50), 0.3));
+}
+{
+    var net = Line(3);
+    var drive = new Drive(1000, 0); drive.Pile[Coal] = 500;
+    var terminal = new Terminal(2) { Kind = Coal, Capacity = 80 };
+    foreach (IDevice d in new IDevice[] { new Controller(0), drive, terminal }) net.Add(d);
+    Steps(net, 3);
+    Check("a terminal takes what it should keep", Near(terminal.Got, 80) && terminal.State == PortState.Idle);
+    terminal.Pile[Iron] = 30; net.Step();
+    Check("and hands back what is no longer chosen", Near(drive.Pile[Iron], 30) && terminal.State == PortState.Working);
+    drive.Pile[Coal] = 0; terminal.Got = 0; net.Step();
+    Check("and says when the item is not in stock", terminal.State == PortState.Missing);
+}
+{
+    Check("a terminal refills to the chosen amount", Near(Network.Refill(20, 100, 1), 80));
+    Check("but not for a crumb", Near(Network.Refill(95, 100, 1), 0));
+    Check("countable items are kept whole", Near(Network.Refill(0, 100, 30), 90) && Near(Network.Refill(90, 100, 30), 0));
+    Check("one piece is kept even if it is heavier", Near(Network.Refill(0, 100, 200), 200) && Near(Network.Refill(200, 100, 200), 0));
+}
+{
+    var net = Line(6);
+    var solids = new Drive(1000, 0); var liquids = new Drive(1000, 1) { Form = Form.Liquid };
+    var pipe = new Importer(2) { Form = Form.Liquid }; pipe.Pile[Iron] = 10;
+    var rail = new Importer(3); rail.Pile[Coal] = 10;
+    var tap = new Exporter(4) { Form = Form.Liquid, Kind = Iron, Capacity = 4 };
+    var gas = new Importer(5) { Form = Form.Gas }; gas.Pile[Coal] = 10;
+    foreach (IDevice d in new IDevice[] { new Controller(0), solids, liquids, pipe, rail, tap, gas }) net.Add(d);
+    Steps(net, 3);
+    Check("liquids go to liquid drives and solids to disk drives",
+        Near(liquids.Pile[Iron], 6) && Near(solids.Pile[Coal], 10) && !solids.Pile.ContainsKey(Iron) && !liquids.Pile.ContainsKey(Coal));
+    Check("a liquid exporter takes from the liquid drive", Near(tap.Got, 4));
+    Check("a gas port without a gas drive says so", gas.State == PortState.NoDrive && Near(gas.Pile[Coal], 10));
+}
+{
+    // Ore 10 -> iron 5; iron 7 + carbon 3 -> steel 10; coal 12 -> carbon 10.
+    const int Ore = 11, Steel = 12, Carbon = 13, Plant = 14, Egg = 15;
+    Craft Recipe(string name, (int, float)[] needs, (int, float)[] gives)
+    {
+        var craft = new Craft { Source = name };
+        foreach ((int k, float m) in needs) craft.Needs[k] = m;
+        foreach ((int k, float m) in gives) craft.Gives[k] = m;
+        return craft;
+    }
+    Craft iron = Recipe("iron", new[] { (Ore, 10f) }, new[] { (Iron, 5f) }), steel = Recipe("steel", new[] { (Iron, 7f), (Carbon, 3f) }, new[] { (Steel, 10f) });
+    Craft carbon = Recipe("carbon", new[] { (Coal, 12f) }, new[] { (Carbon, 10f) });
+    CraftState Plan(Dictionary<int, float> stock, int goal, float wanted, out int lacking, params Crafter[] machines) =>
+        new Planner(machines.Cast<ICrafter>().ToList(), k => stock.GetValueOrDefault(k)).Keep(goal, stock.GetValueOrDefault(goal), wanted, out lacking);
+
+    var refinery = new Crafter(iron, steel); var kiln = new Crafter(carbon);
+    var stock = new Dictionary<int, float> { [Ore] = 1000, [Iron] = 100, [Carbon] = 100, [Coal] = 1000 };
+    Check("enough in stock orders nothing", Plan(stock, Iron, 100, out _, refinery) == CraftState.Stocked && refinery.Total == 0);
+    Check("a shortage orders the batches it takes", Plan(stock, Steel, 25, out _, refinery, kiln) == CraftState.Making && refinery.Queue["steel"] == 3);
+    Plan(stock, Steel, 25, out _, refinery, kiln);
+    Check("what is on order is not ordered again", refinery.Queue["steel"] == 3);
+    Plan(stock, Steel, 1000, out _, refinery, kiln);
+    Check("a large goal is ordered in portions", refinery.Queue["steel"] == Planner.MaxBatches);
+
+    refinery = new Crafter(iron, steel); kiln = new Crafter(carbon);
+    stock = new Dictionary<int, float> { [Ore] = 1000, [Coal] = 1000 };
+    Check("missing ingredients are made first", Plan(stock, Steel, 10, out _, refinery, kiln) == CraftState.Making
+        && refinery.Queue["iron"] == 2 && kiln.Queue["carbon"] == 1 && refinery.Queue["steel"] == 0);
+    Plan(stock, Steel, 10, out _, refinery, kiln);
+    Check("and only once", refinery.Queue["iron"] == 2 && kiln.Queue["carbon"] == 1);
+
+    refinery = new Crafter(iron, steel); kiln = new Crafter(carbon);
+    stock = new Dictionary<int, float> { [Ore] = 1000 };
+    Check("a missing raw material is named and nothing is started", Plan(stock, Steel, 10, out int lacking, refinery, kiln) == CraftState.Missing
+        && lacking == Coal && refinery.Total == 0);
+    Check("an item without a recipe says so", Plan(stock, Ore, 2000, out _, refinery) == CraftState.NoRecipe);
+
+    var a = new Crafter(iron); var b = new Crafter(iron);
+    Plan(new Dictionary<int, float> { [Ore] = 1000 }, Iron, 40, out _, a, b);
+    Check("two machines share a large order", a.Queue["iron"] == 5 && b.Queue["iron"] == 3);
+    a = new Crafter(iron) { Finished = { [Iron] = 40 } };
+    Check("products waiting at the machine count", Plan(stock, Iron, 40, out _, a) == CraftState.Making && a.Total == 0);
+    a = new Crafter(iron, steel); a.Queue["steel"] = 2; a.Inside[Iron] = 7;
+    Plan(new Dictionary<int, float> { [Iron] = 14, [Carbon] = 100, [Ore] = 0 }, Steel, 100, out _, a);
+    Check("ingredients for what is queued are not used twice", a.Queue["steel"] == 3);
+    a = new Crafter(iron); a.Queue["iron"] = -1;
+    Check("the player's endless queue is left alone", Plan(stock, Iron, 40, out _, a) == CraftState.Making && a.Queue["iron"] == -1);
+
+    Craft there = Recipe("there", new[] { (Plant, 1f) }, new[] { (Egg, 1f) }), back = Recipe("back", new[] { (Egg, 1f) }, new[] { (Plant, 1f) });
+    a = new Crafter(there, back);
+    Check("recipes that go in a ring do not hang", Plan(new Dictionary<int, float>(), Egg, 5, out _, a) == CraftState.Missing && a.Total == 0);
+    Craft grow = Recipe("grow", new[] { (Egg, 1f), (Ore, 1f) }, new[] { (Egg, 3f) });
+    a = new Crafter(grow);
+    Plan(new Dictionary<int, float> { [Egg] = 2, [Ore] = 9 }, Egg, 6, out _, a);
+    Check("a recipe that uses its own product counts the rest", a.Queue["grow"] == 2);
+
+    Craft fromRare = Recipe("rare", new[] { (Egg, 10f) }, new[] { (Plant, 10f) }), fromCommon = Recipe("common", new[] { (Ore, 10f) }, new[] { (Plant, 10f) });
+    a = new Crafter(fromRare, fromCommon);
+    Plan(new Dictionary<int, float> { [Egg] = 50, [Ore] = 900 }, Plant, 10, out _, a);
+    Check("the most plentiful ingredient is used", a.Queue["common"] == 1 && a.Queue["rare"] == 0);
+    var involved = new Planner(new List<ICrafter> { new Crafter(iron, steel, there), new Crafter(carbon) }, k => 0).Involved(new[] { Steel });
+    Check("the recipes of the whole chain are known", involved.SetEquals(new object[] { "iron", "steel", "carbon" }));
+}
+{
+    Check("the port sits where the cable runs", Network.PortCell(new[] { 4, 5, 14, 15 }, c => c >= 14) == 14);
+    Check("no cable, no port", Network.PortCell(new[] { 4, 5 }, c => false) == -1);
+}
+{
+    // Random building and removing: nothing is made or lost, and no drive is overfilled.
+    var random = new Random(1);
+    var net = Line(20);
+    var drives = Enumerable.Range(0, 4).Select(i => new Drive(300, i * 5)).ToList();
+    var ins = Enumerable.Range(0, 5).Select(i => { var p = new Importer(random.Next(20)); p.Pile[1 + i % 2] = 400; return p; }).ToList();
+    var outs = Enumerable.Range(0, 5).Select(i => new Exporter(random.Next(20)) { Kind = 1 + i % 2, Capacity = 200 }).ToList();
+    foreach (IDevice d in drives.Concat<IDevice>(ins).Concat(outs).Append(new Controller(10))) net.Add(d);
+    bool fits = true;
+    for (int i = 0; i < 5000; i++)
+    {
+        int cell = random.Next(20);
+        if (random.Next(3) == 0) net.RemoveCable(cell); else net.AddCable(cell);
+        if (random.Next(50) == 0) { var e = outs[random.Next(5)]; ins[(e.Kind - 1)].Pile[e.Kind] += e.Got; e.Got = 0; }
+        net.Step();
+        fits &= drives.All(d => d.Total <= 300.01);
+    }
+    double total = drives.Sum(d => d.Total) + ins.Sum(p => p.Pile.Values.Sum(v => (double)v)) + outs.Sum(e => e.Got);
+    Check("5000 random steps keep the mass", Math.Abs(total - 2000) < 0.5 && fits);
+}
+Console.WriteLine(failed == 0 ? "All tests passed" : failed + " failed");
+return failed;
+
+class Controller : IController
+{
+    public int[] Cells { get; }
+    public bool Powered { get; set; } = true;
+    public Controller(params int[] cells) { Cells = cells; }
+}
+class Drive : IDrive
+{
+    public readonly Dictionary<int, float> Pile = new();
+    private readonly float capacity;
+    public int Priority { get; set; } = 5;
+    public Form Form { get; set; }
+    public int[] Cells { get; }
+    public float Total => Pile.Values.Sum();
+    public float Free => capacity - Total;
+    public bool Has(int kind) => Pile.TryGetValue(kind, out float m) && m > 0;
+    public Drive(float capacity, params int[] cells) { this.capacity = capacity; Cells = cells; }
+}
+class Importer : IImporter
+{
+    public readonly Dictionary<int, float> Pile = new();
+    public int[] Cells { get; }
+    public PortState State { get; set; }
+    public int Priority { get; set; } = 5;
+    public Form Form { get; set; }
+    public Importer(params int[] cells) { Cells = cells; }
+    public List<IOffer> Offers() => Pile.Where(p => p.Value > 0).Select(p => (IOffer)new Offer { From = this, Kind = p.Key }).ToList();
+    class Offer : IOffer
+    {
+        public Importer From; public int Kind { get; set; }
+        public float MoveTo(IDrive drive, float limit, float budget)
+        {
+            float mass = Network.Portion(From.Pile[Kind], 1, limit, budget);
+            From.Pile[Kind] -= mass;
+            var pile = ((Drive)drive).Pile; pile[Kind] = pile.GetValueOrDefault(Kind) + mass;
+            return mass;
+        }
+    }
+}
+class Crafter : ICrafter
+{
+    public readonly Dictionary<string, int> Queue = new();
+    public readonly Dictionary<int, float> Inside = new(), Finished = new();
+    public List<Craft> Crafts { get; }
+    public int Total => Queue.Values.Sum();
+    public Crafter(params Craft[] crafts) { Crafts = crafts.ToList(); foreach (Craft c in crafts) Queue[(string)c.Source] = 0; }
+    public int Queued(Craft craft) => Queue[(string)craft.Source];
+    public float Holds(int kind) => Inside.GetValueOrDefault(kind);
+    public float Waiting(int kind) => Finished.GetValueOrDefault(kind);
+    public void Order(Craft craft, int batches) => Queue[(string)craft.Source] += batches;
+}
+class Terminal : Exporter, IImporter
+{
+    private readonly Importer returns = new();
+    public Dictionary<int, float> Pile => returns.Pile;
+    public Terminal(params int[] cells) : base(cells) { }
+    public List<IOffer> Offers() => returns.Offers();
+}
+class Exporter : IExporter, IWish
+{
+    public int Kind; public float Capacity, Got;
+    public int[] Cells { get; }
+    public PortState State { get; set; }
+    public int Priority { get; set; } = 5;
+    public Form Form { get; set; }
+    public float Mass => Capacity - Got;
+    public Exporter(params int[] cells) { Cells = cells; }
+    public List<IWish> Wishes() => Mass > 0 ? new List<IWish> { this } : new List<IWish>();
+    public float TakeFrom(IDrive drive, float limit, float budget)
+    {
+        var pile = ((Drive)drive).Pile;
+        float mass = Network.Portion(pile.GetValueOrDefault(Kind), 1, limit, budget);
+        if (mass > 0) pile[Kind] -= mass;
+        Got += mass;
+        return mass;
+    }
+}
