@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 using UnityEngine;
 
@@ -48,7 +49,7 @@ namespace StorageNetwork
                 // Mixed by the game's own rules, so a drive has one pile of each liquid or gas.
                 SimHashes id = element.ElementID;
                 source.ConsumeAndGetDisease(element.Element.tag, mass, out float taken, out Klei.SimUtil.DiseaseInfo germs, out float temperature);
-                if (taken > 0f) target.AddElement(id, taken, temperature, germs.idx, germs.count, do_disease_transfer: false);
+                if (taken > 0f) AddFluid(target, id, taken, temperature, germs);
                 return taken;
             }
             if (mass >= element.Mass - Network.Epsilon)
@@ -70,6 +71,29 @@ namespace StorageNetwork
                 source.OnStorageChange?.Invoke(item.gameObject);
             }
             return mass;
+        }
+
+        private static void AddFluid(Storage target, SimHashes id, float mass, float temperature, Klei.SimUtil.DiseaseInfo germs)
+        {
+            List<PrimaryElement> piles = target.items.Where(go => go != null).Select(go => go.GetComponent<PrimaryElement>()).Where(e => e.ElementID == id).ToList();
+            int free = Network.PileFor(piles.Select(e => e.Mass).ToList(), mass, PrimaryElement.MAX_MASS);
+            if (piles.Count > 0 && free < 0)
+            {
+                Element element = ElementLoader.FindElementByHash(id);
+                Vector3 position = target.transform.GetPosition();
+                SubstanceChunk chunk = element.IsLiquid
+                    ? LiquidSourceManager.Instance.CreateChunk(element, mass, temperature, germs.idx, germs.count, position)
+                    : GasSourceManager.Instance.CreateChunk(element, mass, temperature, germs.idx, germs.count, position);
+                target.Store(chunk.gameObject, hide_popups: true, do_disease_transfer: false);
+                return;
+            }
+            if (free > 0)
+            {
+                // The game adds to the first pile it finds.
+                target.items.Remove(piles[free].gameObject);
+                target.items.Insert(0, piles[free].gameObject);
+            }
+            target.AddElement(id, mass, temperature, germs.idx, germs.count, do_disease_transfer: false);
         }
 
         /// <summary>
@@ -241,6 +265,24 @@ namespace StorageNetwork
             }
         }
 
+        public static Form FormOf(Tag tag)
+        {
+            Element element = ElementLoader.GetElement(tag);
+            return element == null || element.IsSolid ? Form.Solid : element.IsLiquid ? Form.Liquid : Form.Gas;
+        }
+
+        public static IEnumerable<Tag> Solids(ComplexRecipe.RecipeElement[] elements) =>
+            elements.Select(element => element.material).Where(tag => FormOf(tag) == Form.Solid);
+
+        /// <summary>The refrigerator, locker or other storage at this cell, or null for a machine.</summary>
+        public static Storage Shelf(int cell)
+        {
+            BuildingComplete building = At(cell);
+            if (building == null || building.GetComponent<ComplexFabricator>() != null || building.GetComponent<ManualDeliveryKG>() != null) return null;
+            var filter = building.GetComponent<TreeFilterable>();
+            return filter == null ? null : filter.GetFilterStorage();
+        }
+
         /// <summary>The storages that <see cref="CollectWishes"/> fills in the building at this cell.</summary>
         public static HashSet<Storage> Supplied(int cell)
         {
@@ -250,8 +292,7 @@ namespace StorageNetwork
             var fabricator = building.GetComponent<ComplexFabricator>();
             if (fabricator != null) storages.Add(fabricator.inStorage);
             foreach (ManualDeliveryKG delivery in building.GetComponents<ManualDeliveryKG>()) storages.Add(DeliveryStorage(delivery));
-            var filter = building.GetComponent<TreeFilterable>();
-            if (storages.Count == 0 && filter != null) storages.Add(filter.GetFilterStorage());
+            storages.Add(Shelf(cell));
             storages.Remove(null);
             return storages;
         }
@@ -339,6 +380,13 @@ namespace StorageNetwork
 
             public float MoveTo(IDrive drive, float limit, float budget) =>
                 item == null ? 0f : Goods.Move(item, ((Drive)drive).Storage, limit, budget);
+
+            public float Delete(float budget)
+            {
+                if (item == null || item.storage == null) return 0f;
+                item.storage.ConsumeAndGetDisease(item.KPrefabID.PrefabTag, Mathf.Min(Mass, budget), out float gone, out _, out _);
+                return gone;
+            }
         }
 
         private sealed class Wish : IWish

@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using Database;
 using HarmonyLib;
 using KMod;
+using TMPro;
 using TUNING;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace StorageNetwork
 {
@@ -28,11 +30,34 @@ namespace StorageNetwork
         public const string KeepTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKTERMINAL.TOOLTIP";
         public const string FromPipe = "Empties the pipe into the network";
         public const string ToPipe = "Fills the pipe from the network";
+        public const string NoOutput = "Must stand on the pipe output of a building";
         public const string PipeEmpty = "Nothing in the pipe";
         public const string PipeFull = "Ready";
         public static string NoDriveFor(Form form) =>
             form == Form.Liquid ? "No Liquid Drive connected" : form == Form.Gas ? "No Gas Drive connected" : "No Disk Drive connected";
         public const string Full = "No room in the drives";
+        public const string Refused = "No drive accepts this";
+        public const string EmptyDrive = "Empty Drive";
+        public const string EmptyDriveTooltip = "Move everything in this drive to the other drives of the network, for example before it is deconstructed.";
+        public const string StopEmptying = "Stop Emptying";
+        public const string StopEmptyingTooltip = "Let the network fill this drive again.";
+        public const string Emptying = "Emptying into the other drives";
+        public const string Emptied = "Empty: can be deconstructed";
+        public const string OnlyChosen = "Stores only what is chosen";
+        public const string AnyLiquid = "Stores any liquid (none chosen)";
+        public const string AnyGas = "Stores any gas (none chosen)";
+        public const string NoSurplus = "Nothing above the limit";
+        public const string SurplusToPipe = "Lets out what is above {0}";
+        public const string DeleteSurplus = "Delete Surplus";
+        public const string DeleteSurplusTooltip = "When this drive and all others that accept the same are full, delete what comes in. It is gone for good. Choose what the drive accepts first: without a choice it deletes any kind.";
+        public const string KeepSurplus = "Keep Surplus";
+        public const string KeepSurplusTooltip = "Stop deleting. Pipes into the network back up when the drives are full.";
+        public const string DeletesSurplus = "Deletes what there is no room for";
+        public const string Deleting = "Drives are full: deleting surplus";
+        public const string NothingFound = "Nothing here is called \"{0}\"";
+        public const string DidYouMean = "Did you mean {0}?";
+        public const string ReserveTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKRESERVE.TITLE";
+        public const string ReserveTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKRESERVE.TOOLTIP";
         public const string Missing = "Chosen items are not in stock";
         public const string Working = "Moving items";
         public const string NoFilter = "Choose the items to move";
@@ -84,7 +109,7 @@ namespace StorageNetwork
         public override BuildingDef CreateBuildingDef()
         {
             BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, 1, 1, "storagenetwork_cable_kanim", 10, 3f,
-                BUILDINGS.CONSTRUCTION_MASS_KG.TIER1, MATERIALS.REFINED_METALS, 1600f, BuildLocationRule.Anywhere,
+                BUILDINGS.CONSTRUCTION_MASS_KG.TIER1, new[] { MATERIALS.METAL + "&" + MATERIALS.REFINED_METAL }, 1600f, BuildLocationRule.Anywhere,
                 BUILDINGS.DECOR.NONE, NOISE_POLLUTION.NONE);
             def.Floodable = false;
             def.Overheatable = false;
@@ -278,6 +303,14 @@ namespace StorageNetwork
         /// <summary>Two seconds of a full pipe.</summary>
         protected static float Buffer(Form form) => form == Form.Liquid ? 20f : 2f;
 
+        protected static void AddFilter(GameObject go)
+        {
+            var filter = go.AddOrGet<TreeFilterable>();
+            filter.tintOnNoFiltersSet = false;
+            filter.dropIncorrectOnFilterChange = false;
+            filter.autoSelectStoredOnLoad = false;
+        }
+
         protected static Storage AddStorage(GameObject go, Form form, float capacity)
         {
             Prioritizable.AddRef(go);
@@ -304,32 +337,77 @@ namespace StorageNetwork
 
     public abstract class FluidDriveConfig : FluidConfig
     {
-        protected static BuildingDef CreateDef(string id, string anim, Form form) =>
-            CreateDef(id, anim, 2, BUILDINGS.CONSTRUCTION_MASS_KG.TIER4, BuildLocationRule.OnFloor, form);
+        protected abstract Form Form { get; }
+        protected abstract string Id { get; }
+        /// <summary>1 is the ordinary one; 2 and 3 hold four times as much as the one before.</summary>
+        protected virtual int Size => 1;
 
-        protected static void Configure(GameObject go, Form form, float capacity)
+        public override BuildingDef CreateBuildingDef()
         {
+            string anim = "storagenetwork_drive_" + (Size == 3 ? "huge_" : Size == 2 ? "large_" : "") + (Form == Form.Liquid ? "liquid" : "gas") + "_kanim";
+            BuildingDef def = CreateDef(Id, anim, 2, Size == 3 ? new[] { 800f, 200f } : BUILDINGS.CONSTRUCTION_MASS_KG.TIER4, BuildLocationRule.OnFloor, Form);
+            if (Size > 1) def.MaterialCategory = Size == 3 ? new[] { "Steel", "Plastic" } : new[] { "Steel" };
+            return def;
+        }
+
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag)
+        {
+            Form form = Form;
+            float capacity = (form == Form.Liquid ? 25000f : 5000f) * (Size == 3 ? 16 : Size == 2 ? 4 : 1);
             GeneratedBuildings.MakeBuildingAlwaysOperational(go);
             Storage storage = AddStorage(go, form, capacity);
             storage.showCapacityStatusItem = true;
             storage.showCapacityAsMainStatus = true;
             go.AddOrGet<UserNameable>();
-            go.AddOrGet<FluidDrive>().form = form;
+            AddFilter(go);
+            // The same for all sizes.
+            go.AddOrGet<CopyBuildingSettings>().copyGroupTag = new Tag(form == Form.Liquid ? LiquidDriveConfig.ID : GasDriveConfig.ID);
+            var drive = go.AddOrGet<FluidDrive>();
+            drive.form = form;
+            drive.watts = Size == 3 ? 80f : Size == 2 ? 40f : 20f;
         }
     }
 
     public class LiquidDriveConfig : FluidDriveConfig
     {
         public const string ID = "StorageNetworkLiquidDrive";
-        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_drive_liquid_kanim", Form.Liquid);
-        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, Form.Liquid, 25000f);
+        protected override Form Form => Form.Liquid;
+        protected override string Id => ID;
+    }
+
+    public class LargeLiquidDriveConfig : LiquidDriveConfig
+    {
+        public new const string ID = "StorageNetworkLargeLiquidDrive";
+        protected override string Id => ID;
+        protected override int Size => 2;
+    }
+
+    public class HugeLiquidDriveConfig : LiquidDriveConfig
+    {
+        public new const string ID = "StorageNetworkHugeLiquidDrive";
+        protected override string Id => ID;
+        protected override int Size => 3;
     }
 
     public class GasDriveConfig : FluidDriveConfig
     {
         public const string ID = "StorageNetworkGasDrive";
-        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_drive_gas_kanim", Form.Gas);
-        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, Form.Gas, 5000f);
+        protected override Form Form => Form.Gas;
+        protected override string Id => ID;
+    }
+
+    public class LargeGasDriveConfig : GasDriveConfig
+    {
+        public new const string ID = "StorageNetworkLargeGasDrive";
+        protected override string Id => ID;
+        protected override int Size => 2;
+    }
+
+    public class HugeGasDriveConfig : GasDriveConfig
+    {
+        public new const string ID = "StorageNetworkHugeGasDrive";
+        protected override string Id => ID;
+        protected override int Size => 3;
     }
 
     public abstract class FluidImporterConfig : FluidConfig
@@ -371,6 +449,71 @@ namespace StorageNetwork
         public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, prefab_tag, Form.Gas);
     }
 
+    public abstract class DirectImporterConfig : FluidConfig
+    {
+        protected static BuildingDef CreateDef(string id, string anim, Form form)
+        {
+            BuildingDef def = CreateDef(id, anim, 1, BUILDINGS.CONSTRUCTION_MASS_KG.TIER2, BuildLocationRule.Anywhere, form);
+            // In the place of a pipe, so it can share a cell with the building and its port.
+            def.ObjectLayer = form == Form.Liquid ? ObjectLayer.LiquidConduit : ObjectLayer.GasConduit;
+            def.TileLayer = form == Form.Liquid ? ObjectLayer.LiquidConduitTile : ObjectLayer.GasConduitTile;
+            def.SceneLayer = Grid.SceneLayer.BuildingFront;
+            // As an insulated pipe.
+            def.ThermalConductivity = 1f / 32f;
+            def.Entombable = false;
+            def.BaseTimeUntilRepair = -1f;
+            return def;
+        }
+
+        protected static void Configure(GameObject go, Tag prefab_tag, Form form)
+        {
+            GeneratedBuildings.MakeBuildingAlwaysOperational(go);
+            BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
+            AddStorage(go, form, Buffer(form));
+            go.AddOrGet<ImporterConduit>().type = Pipe(form);
+            go.AddOrGet<DirectImporter>().form = form;
+        }
+
+        public override void DoPostConfigureComplete(GameObject go)
+        {
+            base.DoPostConfigureComplete(go);
+            GeneratedBuildings.RemoveLoopingSounds(go);
+            go.GetComponent<Building>().Def.BuildingUnderConstruction.GetComponent<Constructable>().isDiggingRequired = false;
+            go.AddComponent<EmptyConduitWorkable>();
+            var joints = go.AddComponent<KAnimGraphTileVisualizer>();
+            joints.connectionSource = go.GetComponent<ImporterConduit>().type == ConduitType.Gas
+                ? KAnimGraphTileVisualizer.ConnectionSource.Gas : KAnimGraphTileVisualizer.ConnectionSource.Liquid;
+            joints.isPhysicalBuilding = true;
+        }
+    }
+
+    public class DirectLiquidImporterConfig : DirectImporterConfig
+    {
+        public const string ID = "StorageNetworkDirectLiquidImporter";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_importer_direct_liquid_kanim", Form.Liquid);
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, prefab_tag, Form.Liquid);
+    }
+
+    public class DirectGasImporterConfig : DirectImporterConfig
+    {
+        public const string ID = "StorageNetworkDirectGasImporter";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_importer_direct_gas_kanim", Form.Gas);
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, prefab_tag, Form.Gas);
+    }
+
+    /// <summary>The game picks the picture of a pipe from its neighbours; a direct importer keeps its own.</summary>
+    [HarmonyPatch(typeof(KAnimGraphTileVisualizer), nameof(KAnimGraphTileVisualizer.Refresh))]
+    public static class DirectImporterPicturePatch
+    {
+        public static bool Prefix(KAnimGraphTileVisualizer __instance)
+        {
+            if (!__instance.TryGetComponent(out DirectImporter _)) return true;
+            if (__instance.connectionManager != null && !__instance.skipRefresh)
+                __instance.Connections = __instance.connectionManager.GetConnections(Grid.PosToCell(__instance), __instance.isPhysicalBuilding);
+            return false;
+        }
+    }
+
     public abstract class FluidExporterConfig : FluidConfig
     {
         protected static BuildingDef CreateDef(string id, string anim, Form form)
@@ -385,10 +528,7 @@ namespace StorageNetwork
         {
             BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
             AddStorage(go, form, Buffer(form));
-            var filter = go.AddOrGet<TreeFilterable>();
-            filter.tintOnNoFiltersSet = false;
-            filter.dropIncorrectOnFilterChange = false;
-            filter.autoSelectStoredOnLoad = false;
+            AddFilter(go);
             var output = go.AddOrGet<ConduitDispenser>();
             output.conduitType = Pipe(form);
             output.alwaysDispense = true;
@@ -552,7 +692,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter or terminal, and 20 W per drive (Large Disk Drive 40 W, Huge Disk Drive 80 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter or terminal, and 20 W per drive (Large ones 40 W, Huge ones 80 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -568,19 +708,35 @@ namespace StorageNetwork
                 "Stores 1600 t of solid items for a Storage Network. Works like a Disk Drive, and uses 80 W.");
             ModStrings.AddBuilding(LiquidDriveConfig.ID, "Liquid Drive",
                 "Please do not shake.",
-                "Stores 25 t of liquids for a Storage Network, any mix of them. Keeps their temperature.");
+                "Stores 25 t of liquids for a Storage Network, any mix of them or only the ones you choose. Keeps their temperature.");
             ModStrings.AddBuilding(GasDriveConfig.ID, "Gas Drive",
                 "Looks empty. Is not.",
-                "Stores 5 t of gases for a Storage Network, any mix of them. Keeps their temperature. The gases escape if it is deconstructed.");
+                "Stores 5 t of gases for a Storage Network, any mix of them or only the ones you choose. Keeps their temperature. The gases escape if it is deconstructed: use Empty Drive first.");
+            ModStrings.AddBuilding(LargeLiquidDriveConfig.ID, "Large Liquid Drive", "A lake with a door.",
+                "Stores 100 t of liquids for a Storage Network. Works like a Liquid Drive, and uses 40 W.");
+            ModStrings.AddBuilding(HugeLiquidDriveConfig.ID, "Huge Liquid Drive", "Swimming is not permitted.",
+                "Stores 400 t of liquids for a Storage Network. Works like a Liquid Drive, and uses 80 W.");
+            ModStrings.AddBuilding(LargeGasDriveConfig.ID, "Large Gas Drive", "Under some pressure at work.",
+                "Stores 20 t of gases for a Storage Network. Works like a Gas Drive, and uses 40 W.");
+            ModStrings.AddBuilding(HugeGasDriveConfig.ID, "Huge Gas Drive", "Do not sneeze near the valve.",
+                "Stores 80 t of gases for a Storage Network. Works like a Gas Drive, and uses 80 W.");
+            Strings.Add(ModStrings.ReserveTitleKey, "Keep in Network");
+            Strings.Add(ModStrings.ReserveTooltipKey, "Only what the network has above this amount goes into the pipe, for each chosen item. 0 lets out everything.");
             ModStrings.AddBuilding(LiquidImporterConfig.ID, "Liquid Importer",
                 "Down the drain, up in the inventory.",
                 "Empties a liquid pipe into the Liquid Drives of a Storage Network.");
+            ModStrings.AddBuilding(DirectLiquidImporterConfig.ID, "Direct Liquid Importer",
+                "Cuts out the middle pipe.",
+                "Built right on the liquid output of a building, such as a Liquid Reservoir. Empties it into the Liquid Drives of a Storage Network without a pipe.");
             ModStrings.AddBuilding(LiquidExporterConfig.ID, "Liquid Exporter",
                 "On tap.",
                 "Fills a liquid pipe with the chosen liquids from the Liquid Drives of a Storage Network. Several liquids share the pipe.");
             ModStrings.AddBuilding(GasImporterConfig.ID, "Gas Importer",
                 "Takes a deep breath.",
                 "Empties a gas pipe into the Gas Drives of a Storage Network.");
+            ModStrings.AddBuilding(DirectGasImporterConfig.ID, "Direct Gas Importer",
+                "Mouth to mouth.",
+                "Built right on the gas output of a building, such as a Gas Reservoir. Empties it into the Gas Drives of a Storage Network without a pipe.");
             ModStrings.AddBuilding(GasExporterConfig.ID, "Gas Exporter",
                 "And exhale.",
                 "Fills a gas pipe with the chosen gases from the Gas Drives of a Storage Network. Several gases share the pipe.");
@@ -622,10 +778,11 @@ namespace StorageNetwork
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
-                LiquidDriveConfig.ID, LiquidImporterConfig.ID, LiquidExporterConfig.ID,
-                GasDriveConfig.ID, GasImporterConfig.ID, GasExporterConfig.ID
+                LiquidDriveConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID,
+                GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID
             });
-            techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID });
+            techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,
+                LargeLiquidDriveConfig.ID, HugeLiquidDriveConfig.ID, LargeGasDriveConfig.ID, HugeGasDriveConfig.ID });
         }
     }
 
@@ -669,6 +826,87 @@ namespace StorageNetwork
         {
             foreach (SaveLoadRoot item in ___layerTargets.AsList())
                 if (item != null && item.TryGetComponent(out Cable _)) item.GetComponent<KBatchedAnimController>().TintColour = Glow;
+        }
+    }
+
+    /// <summary>An empty list looks as if the network has nothing, so a search without a match says so and suggests a name.</summary>
+    [HarmonyPatch]
+    public static class NothingFoundPatch
+    {
+        public static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(TreeFilterableSideScreen), "UpdateSearchFilter");
+            yield return AccessTools.Method(typeof(TreeFilterableSideScreen), "ToggleSearchConfiguration");
+        }
+
+        // Opening a building runs them in one order, and typing in the other.
+        public static void Postfix(TreeFilterableSideScreen __instance, GameObject ___target, Dictionary<Tag, TreeFilterableSideScreenRow> ___tagRowMap,
+            GameObject ___noDiscoveredTagsContainer, LocText ___noDiscoveredTagsLabel)
+        {
+            string search = __instance.CurrentSearchValue;
+            if (search == "" || ___tagRowMap.Count == 0 || ___target == null || !___target.TryGetComponent(out NetworkDevice _)) return;
+            foreach (TreeFilterableSideScreenRow row in ___tagRowMap.Values)
+                if (row.gameObject.activeSelf)
+                {
+                    ___noDiscoveredTagsContainer.SetActive(false);
+                    return;
+                }
+            var names = new List<string>();
+            foreach (Tag category in ___tagRowMap.Keys)
+                foreach (Tag tag in DiscoveredResources.Instance.GetDiscoveredResourcesFromTag(category)) names.Add(tag.ProperNameStripLink());
+            string text = string.Format(ModStrings.NothingFound, search);
+            List<string> closest = Network.Closest(search, names);
+            if (closest.Count > 0) text += "\n" + string.Format(ModStrings.DidYouMean, string.Join(", ", closest));
+            ___noDiscoveredTagsLabel.SetText(text);
+            ___noDiscoveredTagsContainer.SetActive(true);
+        }
+    }
+
+    /// <summary>
+    /// The game shows the title of a slider only when it is alone in the panel, and the filter list is there too.
+    /// So the title stands below the slider, between the smallest and the largest value.
+    /// </summary>
+    [HarmonyPatch(typeof(SingleSliderSideScreen), nameof(SingleSliderSideScreen.SetTarget))]
+    public static class SliderTitlePatch
+    {
+        private const string LabelName = "StorageNetworkSliderTitle";
+
+        public static void Postfix(SingleSliderSideScreen __instance, GameObject new_target)
+        {
+            if (new_target == null || __instance.sliderSets == null || __instance.sliderSets.Count == 0) return;
+            SliderSet set = __instance.sliderSets[0];
+            Transform found = set.valueSlider.transform.Find(LabelName);
+            bool ours = new_target.TryGetComponent(out NetworkDevice device) && device is ISingleSliderControl;
+            if (!ours)
+            {
+                if (found != null) found.gameObject.SetActive(false);
+                return;
+            }
+            LocText label = found != null ? found.GetComponent<LocText>() : Create(set);
+            label.gameObject.SetActive(true);
+            label.text = Strings.Get(((ISingleSliderControl)device).SliderTitleKey);
+        }
+
+        private static LocText Create(SliderSet set)
+        {
+            LocText label = Object.Instantiate(set.minLabel, set.valueSlider.transform, false);
+            label.name = LabelName;
+            if (label.TryGetComponent(out ContentSizeFitter fitter)) Object.DestroyImmediate(fitter);
+            label.gameObject.AddOrGet<LayoutElement>().ignoreLayout = true;
+            RectTransform rect = label.rectTransform;
+            rect.anchorMin = new Vector2(0f, 0f);
+            rect.anchorMax = new Vector2(1f, 0f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(-84f, 20f);
+            rect.anchoredPosition = new Vector2(-6f, 0f);
+            rect.localScale = Vector3.one;
+            label.alignment = TextAlignmentOptions.Center;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.fontSizeMax = label.fontSize;
+            label.fontSizeMin = 8f;
+            label.enableAutoSizing = true;
+            label.raycastTarget = false;
+            return label;
         }
     }
 

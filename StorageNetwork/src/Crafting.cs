@@ -23,26 +23,24 @@ namespace StorageNetwork
             foreach (ComplexRecipe recipe in machine.GetRecipes())
             {
                 if (!recipe.IsRequiredTechOrPOIUnlocked()) continue;
-                if (chosen.Count > 0 && recipe.ingredients.Any(i => !chosen.Contains(i.material))) continue;
+                if (chosen.Count > 0 && Machine.Solids(recipe.ingredients).Any(tag => !chosen.Contains(tag))) continue;
                 var craft = new Craft { Source = recipe };
-                Sum(craft.Needs, recipe.ingredients);
-                Sum(craft.Gives, recipe.results);
+                foreach (ComplexRecipe.RecipeElement need in recipe.ingredients) craft.Need(Kind(need), Mass(need), Machine.FormOf(need.material));
+                foreach (ComplexRecipe.RecipeElement give in recipe.results) craft.Give(Kind(give), Mass(give), Machine.FormOf(give.material));
                 Crafts.Add(craft);
-                foreach (ComplexRecipe.RecipeElement result in recipe.results) products.Add(result.material);
+                products.UnionWith(Machine.Solids(recipe.results));
             }
             waiting = Machine.Products(cell, products);
         }
 
-        private void Sum(Dictionary<int, float> sums, ComplexRecipe.RecipeElement[] elements)
+        private int Kind(ComplexRecipe.RecipeElement element)
         {
-            foreach (ComplexRecipe.RecipeElement element in elements)
-            {
-                int kind = element.material.GetHash();
-                names[kind] = element.material;
-                sums.TryGetValue(kind, out float mass);
-                sums[kind] = mass + element.amount * FetchChore.GetMassPerUnit(element.material);
-            }
+            int kind = element.material.GetHash();
+            names[kind] = element.material;
+            return kind;
         }
+
+        private static float Mass(ComplexRecipe.RecipeElement element) => element.amount * FetchChore.GetMassPerUnit(element.material);
 
         public int Queued(Craft craft) => machine.GetRecipeQueueCount((ComplexRecipe)craft.Source);
         public float Holds(int kind) => machine.inStorage.GetMassAvailable(names[kind]) + machine.buildStorage.GetMassAvailable(names[kind]);
@@ -94,7 +92,7 @@ namespace StorageNetwork
                 float unit = FetchChore.GetMassPerUnit(tag);
                 // Whole pieces, and at least one.
                 float wanted = unit > 0f && unit != 1f ? Mathf.Max(1f, Mathf.Floor(target / unit + Network.Epsilon)) * unit : target;
-                CraftState state = planner.Keep(tag.GetHash(), Machine.InStock(group, tag), wanted, out int lacking);
+                CraftState state = planner.Keep(tag.GetHash(), Machine.InStock(group, tag) + StorageExporter.OnShelves(group, tag), wanted, out int lacking);
                 if (state == CraftState.Stocked) continue;
                 lines.Add("    " + tag.ProperName() + ": " + (state == CraftState.Making ? ModStrings.CraftMaking
                     : state == CraftState.NoRecipe ? ModStrings.CraftNoMachine
@@ -147,10 +145,10 @@ namespace StorageNetwork
         }
 
         public static HashSet<Tag> Ingredients(Group group, int cell) =>
-            new HashSet<Tag>(Recipes(group, cell).SelectMany(r => r.ingredients).Select(i => i.material));
+            new HashSet<Tag>(Recipes(group, cell).SelectMany(r => Machine.Solids(r.ingredients)));
 
         public static HashSet<Tag> Products(Group group, int cell) =>
-            new HashSet<Tag>(Recipes(group, cell).SelectMany(r => r.results).Select(r => r.material));
+            new HashSet<Tag>(Recipes(group, cell).SelectMany(r => Machine.Solids(r.results)));
 
         public string SliderTitleKey => ModStrings.CraftTitleKey;
         public string SliderUnits => STRINGS.UI.UNITSUFFIXES.MASS.KILOGRAM;

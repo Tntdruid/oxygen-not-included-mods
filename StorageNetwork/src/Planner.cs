@@ -11,6 +11,26 @@ namespace StorageNetwork
         /// <summary>Kind and mass for one batch.</summary>
         public readonly Dictionary<int, float> Needs = new Dictionary<int, float>(), Gives = new Dictionary<int, float>();
 
+        /// <summary>Liquids and gases it takes. They come through the machine's own pipe, so the network neither has nor brings them.</summary>
+        public readonly HashSet<int> Piped = new HashSet<int>();
+
+        public void Need(int kind, float mass, Form form)
+        {
+            if (form == Form.Solid) Sum(Needs, kind, mass);
+            else Piped.Add(kind);
+        }
+
+        public void Give(int kind, float mass, Form form)
+        {
+            if (form == Form.Solid) Sum(Gives, kind, mass);
+        }
+
+        private static void Sum(Dictionary<int, float> sums, int kind, float mass)
+        {
+            sums.TryGetValue(kind, out float sum);
+            sums[kind] = sum + mass;
+        }
+
         /// <summary>What one batch adds. A recipe that uses some of its own product only counts for the rest.</summary>
         public float Net(int kind)
         {
@@ -116,8 +136,10 @@ namespace StorageNetwork
         private CraftState Make(int kind, float missing, HashSet<int> path, out int lacking)
         {
             lacking = kind;
-            // Most plentiful ingredients first, so rare ones are spared, then the machine with the least to do.
-            var makers = Makers(kind).OrderByDescending(m => Math.Min(Possible(m.craft), 1000))
+            // Of the same dish with water or with something else, the one whose liquid is in the machine. Then
+            // the most plentiful ingredients first, so rare ones are spared, then the machine with the least to do.
+            var makers = Makers(kind).OrderByDescending(m => m.craft.Piped.All(liquid => m.crafter.Holds(liquid) > Epsilon))
+                .ThenByDescending(m => Math.Min(Possible(m.craft), 1000))
                 .ThenBy(m => m.crafter.Crafts.Sum(c => Math.Abs(m.crafter.Queued(c)))).ToList();
             if (makers.Count == 0) return CraftState.NoRecipe;
             bool making = false, full = false;

@@ -2,8 +2,8 @@
 
 Digital storage for solids, liquids and gases, inspired by Refined Storage for Minecraft.
 
-- **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large Disk Drive 40 W, Huge Disk Drive 80 W) and 10 W per importer, exporter or terminal. A second one is a backup.
-- **Storage Cable**: joins neighbouring cables by itself. Can share a cell with buildings, pipes and wires. A building is connected when a cable runs through one of its cells. In the Conveyor Overlay a port icon shows where: blue when connected, grey when not.
+- **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large ones 40 W, Huge ones 80 W) and 10 W per importer, exporter or terminal. A second one is a backup.
+- **Storage Cable**: built from metal ore or refined metal. Joins neighbouring cables by itself. Can share a cell with buildings, pipes and wires. A building is connected when a cable runs through one of its cells. In the Conveyor Overlay a port icon shows where: blue when connected, grey when not.
 - **Disk Drive**: 100 t. Duplicants and Auto-Sweepers can take items out of it, and deliver the items chosen in its filter. The network ignores that filter.
 - **Autocrafter**: keeps 1-10,000 kg in stock of each chosen item by filling the queues of the machines on the network, also for ingredients that have to be made first.
 - **Network Link** (steel and plastic): joins its network with those of all other Network Links on the same channel (1-10), also on other planetoids and in rockets. 480 W each.
@@ -11,11 +11,13 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Storage Terminal**: pick-up point for duplicants. Its list shows and searches everything in the network. Keeps 1-1000 kg ready of each chosen item (20 t in all) and sends back what is no longer chosen.
 - **Storage Importer**: built on top of a building. Moves its products, what duplicants may take out of it, and items on the floor in front of it into the Disk Drives. Without a building it is a drop-off: duplicants deliver the chosen items to it, and it takes items from the floor in its cell.
 - **Storage Exporter**: built on top of a building. Keeps it supplied with fuel or other deliveries, ingredients for queued recipes, or the contents of a storage.
-- **Liquid Drive** (25 t) and **Gas Drive** (5 t): hold any mix of liquids or gases, and keep their temperature. Contents of the same kind are mixed.
+- **Liquid Drive** (25 t) and **Gas Drive** (5 t): hold any mix of liquids or gases, or only the ones chosen in their list, and keep their temperature. Contents of the same kind are mixed.
+- **Large** and **Huge Liquid Drive** (100 t and 400 t), **Large** and **Huge Gas Drive** (20 t and 80 t): cost and use the same as the Disk Drives of those sizes.
 - **Liquid Importer** and **Gas Importer**: empty a pipe into the drives. They take everything that comes.
-- **Liquid Exporter** and **Gas Exporter**: fill a pipe with what is chosen in their list. Several choices share the pipe.
+- **Direct Liquid Importer** and **Direct Gas Importer**: built right on the pipe output of a building, for example a reservoir, also one from another mod. Empty it into the drives without a pipe, at the speed of one. The cable must run through the same cell. A pipe there must be removed first.
+- **Liquid Exporter** and **Gas Exporter**: fill a pipe with what is chosen in their list. Several choices share the pipe. "Keep in Network" lets out only what is above that amount: with a vent on the pipe it gets rid of surplus oxygen, for example.
 
-All are in Conveyance and need Solid Management (`SolidManagement`); the two larger disk drives and the Network Link need `SolidSpace`.
+All are in Conveyance and need Solid Management (`SolidManagement`); all Large and Huge drives and the Network Link need `SolidSpace`.
 
 ## Rules
 
@@ -29,6 +31,9 @@ All are in Conveyance and need Solid Management (`SolidManagement`); the two lar
 - An exporter only takes over a delivery when the network has the item; otherwise duplicants deliver as usual.
 - "Disable delivery" on a building stops duplicants, not the exporter.
 - An importer or exporter cannot be built in the cell of a conveyor port; use another cell of the same building.
+- A drive that has the liquid or gas chosen is filled before one that takes anything. What is no longer chosen moves to another drive that takes it, and stays if there is none.
+- "Delete Surplus" on a Liquid or Gas Drive deletes what comes in when it and all other drives that accept the same are full. Off by default. Choose what the drive accepts first: without a choice it deletes any kind.
+- "Empty Drive" on any drive moves its contents to the other drives, 50 kg/s. Use it before replacing a drive with a larger one.
 - Deconstructing a Gas Drive lets the gas out, and a Liquid Drive drops bottles, as the game's own reservoirs do.
 - Deconstructing a Disk Drive drops its contents. Do that before removing the mod from a save, or the contents are lost.
 
@@ -38,6 +43,8 @@ All are in Conveyance and need Solid Management (`SolidManagement`); the two lar
 - Neither needs a filter. If the exporter has one, only recipes whose ingredients are all ticked are used: that is how to keep a rare ore out of the crusher.
 - At most 5 batches of a recipe are queued at a time, and only when the ingredients are in the Disk Drives. Of several recipes, the one with the most plentiful ingredients is used.
 - Recipes you queue yourself are left alone and counted. A queue that the Autocrafter needs comes back if you clear it; untick the item instead.
+- Liquids and gases in a recipe are left to the machine's own pipe, such as the water for a Microbe Musher. Of two recipes with different liquids, the one whose liquid is in the machine is used.
+- Food works too, but it rots in a Disk Drive as in an ordinary storage. Put a Storage Exporter on a refrigerator and choose the food in both: it is moved there and still counts as in stock. The same goes for other storages with an exporter.
 - Machines that need a duplicant still do. The list only shows items that have been discovered.
 - An item with a piece weight, such as a suit, is kept in whole pieces, and at least one.
 

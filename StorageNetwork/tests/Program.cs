@@ -225,8 +225,83 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     a = new Crafter(fromRare, fromCommon);
     Plan(new Dictionary<int, float> { [Egg] = 50, [Ore] = 900 }, Plant, 10, out _, a);
     Check("the most plentiful ingredient is used", a.Queue["common"] == 1 && a.Queue["rare"] == 0);
+    Craft withWater = Recipe("water", new[] { (Ore, 75f) }, new[] { (Plant, 1f) }), withMucus = Recipe("mucus", new[] { (Ore, 75f) }, new[] { (Plant, 1f) });
+    const int Water = 21, Mucus = 22;
+    withWater.Need(Water, 75, Form.Liquid); withMucus.Need(Mucus, 75, Form.Liquid); withWater.Give(Mucus, 5, Form.Liquid);
+    a = new Crafter(withWater, withMucus);
+    Check("water from the machine's own pipe is not looked for in the drives", Plan(new Dictionary<int, float> { [Ore] = 900 }, Plant, 2, out _, a) == CraftState.Making
+        && a.Queue["water"] == 2 && !withWater.Needs.ContainsKey(Water) && !withWater.Gives.ContainsKey(Mucus));
+    a = new Crafter(withWater, withMucus) { Inside = { [Mucus] = 20 } };
+    Plan(new Dictionary<int, float> { [Ore] = 900 }, Plant, 2, out _, a);
+    Check("of two liquids the one in the machine is used", a.Queue["mucus"] == 2 && a.Queue["water"] == 0);
+    a = new Crafter(withWater);
+    Check("a missing solid is still named", Plan(new Dictionary<int, float>(), Plant, 2, out lacking, a) == CraftState.Missing && lacking == Ore);
     var involved = new Planner(new List<ICrafter> { new Crafter(iron, steel, there), new Crafter(carbon) }, k => 0).Involved(new[] { Steel });
     Check("the recipes of the whole chain are known", involved.SetEquals(new object[] { "iron", "steel", "carbon" }));
+}
+{
+    var net = Line(6);
+    var any = new Drive(1000, 0); var coal = new Drive(60, 1); var iron = new Drive(1000, 2);
+    coal.Chosen.Add(Coal); iron.Chosen.Add(Iron);
+    var from = new Importer(3); from.Pile[Coal] = 100;
+    foreach (IDevice d in new IDevice[] { new Controller(4), any, coal, iron, from }) net.Add(d);
+    Steps(net, 3);
+    Check("a drive chosen for the item is filled first, then one for anything", Near(coal.Total, 60) && Near(any.Total, 40) && Near(iron.Total, 0));
+    net.Remove(any); from.Pile[Coal] = 0; from.Pile[3] = 10; net.Step();
+    Check("an item no drive takes is reported", from.State == PortState.Refused && Near(from.Pile[3], 10));
+    from.Pile[3] = 0; from.Pile[Coal] = 10; net.Step();
+    Check("which is not the same as full", from.State == PortState.Full);
+}
+{
+    var net = Line(6);
+    var old = new Drive(1000, 0); var next = new Drive(1000, 1); var power = new Controller(2);
+    old.Pile[Coal] = 120; old.Pile[Iron] = 30;
+    foreach (IDevice d in new IDevice[] { old, power }) net.Add(d);
+    old.Chosen.Add(Iron); Steps(net, 3);
+    Check("what is not chosen stays when there is nowhere else", Near(old.Pile[Coal], 120));
+    net.Add(next); net.Step();
+    Check("and moves to another drive at the usual speed, without any port", Near(next.Total, 50));
+    Steps(net, 5);
+    Check("the chosen item stays", Near(next.Pile[Coal], 120) && Near(old.Pile[Iron], 30));
+    old.Emptying = true; power.Powered = false; net.Step();
+    Check("nothing is emptied without power", Near(old.Total, 30));
+    power.Powered = true; Steps(net, 3);
+    Check("emptying a drive moves everything", Near(old.Total, 0) && Near(next.Total, 150));
+}
+{
+    Check("a pile that is nearly full gets a neighbour", Network.PileFor(new[] { 99990f, 500f }, 50, 100000) == 1 && Network.PileFor(new[] { 99990f }, 50, 100000) == -1
+        && Network.PileFor(new[] { 99950f }, 50, 100000) == 0);
+}
+{
+    const int Hydrogen = 31, Oxygen = 32;
+    var net = Line(6);
+    var tank = new Drive(100, 0); tank.Chosen.Add(Hydrogen);
+    var pipe = new Importer(1); var power = new Controller(2);
+    foreach (IDevice d in new IDevice[] { tank, pipe, power }) net.Add(d);
+    pipe.Pile[Hydrogen] = 130; Steps(net, 5);
+    Check("without the choice a full drive leaves the surplus alone", Near(pipe.Pile[Hydrogen], 30) && pipe.State == PortState.Full);
+    tank.DeletesSurplus = true; power.Powered = false; net.Step();
+    Check("nothing is deleted without power", Near(pipe.Pile[Hydrogen], 30));
+    power.Powered = true; net.Step();
+    Check("the surplus is deleted and the drive stays full", Near(pipe.Pile[Hydrogen], 0) && Near(tank.Total, 100) && pipe.State == PortState.Deleting);
+    pipe.Pile[Oxygen] = 10; net.Step();
+    Check("what no drive accepts is not deleted", Near(pipe.Pile[Oxygen], 10) && pipe.State == PortState.Refused);
+    var spare = new Drive(5, 3); net.Add(spare); pipe.Pile[Oxygen] = 0; pipe.Pile[Hydrogen] = 8; net.Step();
+    Check("every drive is filled before anything is deleted", Near(spare.Total, 5) && Near(pipe.Pile[Hydrogen], 0));
+    tank.Pile[Hydrogen] = 50; pipe.Pile[Hydrogen] = 20; net.Step();
+    Check("with room again nothing is deleted", Near(tank.Total, 70) && pipe.State == PortState.Working);
+    var other = new Drive(100, 4); other.Pile[Hydrogen] = 30; other.Chosen.Add(Oxygen);
+    tank.Pile[Hydrogen] = 100; pipe.Pile[Hydrogen] = 0; net.Add(other); Steps(net, 3);
+    Check("what waits in another drive is not deleted", Near(other.Pile[Hydrogen], 30));
+    net.Remove(tank); net.Remove(spare); pipe.Pile[Hydrogen] = 20; net.Step();
+    Check("nothing is deleted without a drive", Near(pipe.Pile[Hydrogen], 20));
+}
+{
+    string[] names = { "Coal", "Steel", "Refined Carbon", "Copper Ore", "Iron Ore", "Iron" };
+    string Closest(string search) => string.Join(", ", Network.Closest(search, names));
+    Check("a misspelled search finds the name", Closest("steal") == "Steel" && Closest("refned carbn") == "Refined Carbon" && Closest("cooper") == "Copper Ore");
+    Check("equally close names are all given, the most alike first", Closest("irom") == "Iron, Iron Ore");
+    Check("nothing is suggested when nothing is close", Closest("xyzzy") == "" && Closest("zz") == "" && Network.Closest("steal", new string[0]).Count == 0);
 }
 {
     Check("the port sits where the cable runs", Network.PortCell(new[] { 4, 5, 14, 15 }, c => c >= 14) == 14);
@@ -246,6 +321,7 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
         int cell = random.Next(20);
         if (random.Next(3) == 0) net.RemoveCable(cell); else net.AddCable(cell);
         if (random.Next(50) == 0) { var e = outs[random.Next(5)]; ins[(e.Kind - 1)].Pile[e.Kind] += e.Got; e.Got = 0; }
+        if (random.Next(40) == 0) { var d = drives[random.Next(4)]; d.Emptying = !d.Emptying; if (random.Next(2) == 0) d.Chosen.Clear(); else d.Chosen.Add(1 + random.Next(2)); }
         net.Step();
         fits &= drives.All(d => d.Total <= 300.01);
     }
@@ -278,6 +354,12 @@ class Drive : IDrive
     public float Total => Pile.Values.Sum();
     public float Free => capacity - Total;
     public bool Has(int kind) => Pile.TryGetValue(kind, out float m) && m > 0;
+    /// <summary>Empty takes everything.</summary>
+    public readonly HashSet<int> Chosen = new();
+    public bool Emptying;
+    public bool DeletesSurplus { get; set; }
+    public int Wants(int kind) => Emptying ? 0 : Chosen.Count == 0 ? 1 : Chosen.Contains(kind) ? 2 : 0;
+    public List<IOffer> Misplaced() => Pile.Where(p => p.Value > 0 && Wants(p.Key) == 0).Select(p => (IOffer)new Importer.Offer { From = Pile, Kind = p.Key }).ToList();
     public Drive(float capacity, params int[] cells) { this.capacity = capacity; Cells = cells; }
 }
 class Importer : IImporter
@@ -288,14 +370,15 @@ class Importer : IImporter
     public int Priority { get; set; } = 5;
     public Form Form { get; set; }
     public Importer(params int[] cells) { Cells = cells; }
-    public List<IOffer> Offers() => Pile.Where(p => p.Value > 0).Select(p => (IOffer)new Offer { From = this, Kind = p.Key }).ToList();
-    class Offer : IOffer
+    public List<IOffer> Offers() => Pile.Where(p => p.Value > 0).Select(p => (IOffer)new Offer { From = Pile, Kind = p.Key }).ToList();
+    public class Offer : IOffer
     {
-        public Importer From; public int Kind { get; set; }
+        public Dictionary<int, float> From; public int Kind { get; set; }
+        public float Delete(float budget) { float mass = Math.Min(From[Kind], budget); From[Kind] -= mass; return mass; }
         public float MoveTo(IDrive drive, float limit, float budget)
         {
-            float mass = Network.Portion(From.Pile[Kind], 1, limit, budget);
-            From.Pile[Kind] -= mass;
+            float mass = Network.Portion(From[Kind], 1, limit, budget);
+            From[Kind] -= mass;
             var pile = ((Drive)drive).Pile; pile[Kind] = pile.GetValueOrDefault(Kind) + mass;
             return mass;
         }

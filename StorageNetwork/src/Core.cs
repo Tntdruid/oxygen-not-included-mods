@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace StorageNetwork
 {
-    public enum PortState { NoCable, Offline, NoDrive, Idle, Working, Full, Missing }
+    public enum PortState { NoCable, Offline, NoDrive, Idle, Working, Full, Missing, Refused, Deleting }
 
     /// <summary>What a drive holds and a port moves. Goods only go between drives and ports of the same form.</summary>
     public enum Form { Solid, Liquid, Gas }
@@ -29,6 +29,12 @@ namespace StorageNetwork
         Form Form { get; }
         float Free { get; }
         bool Has(int kind);
+        /// <summary>0: not here. 1: like anything else. 2: chosen for this drive, so it goes here before the others.</summary>
+        int Wants(int kind);
+        /// <summary>Chosen by the player: what this drive wants is deleted when it and all others that want it are full.</summary>
+        bool DeletesSurplus { get; }
+        /// <summary>What should move to other drives, because it is no longer wanted here.</summary>
+        List<IOffer> Misplaced();
     }
 
     /// <summary>Something an importer can take.</summary>
@@ -37,6 +43,8 @@ namespace StorageNetwork
         int Kind { get; }
         /// <summary>Moves at most <paramref name="limit"/> kg, see <see cref="Network.Portion"/>. Returns the moved mass.</summary>
         float MoveTo(IDrive drive, float limit, float budget);
+        /// <summary>Deletes at most <paramref name="budget"/> kg for good. Returns the deleted mass.</summary>
+        float Delete(float budget);
     }
 
     /// <summary>Something the building at an exporter needs.</summary>
@@ -187,6 +195,12 @@ namespace StorageNetwork
             foreach (Group group in groups)
             {
                 bool online = group.Online;
+                if (online)
+                    foreach (IDrive drive in group.Drives)
+                    {
+                        List<IOffer> misplaced = drive.Misplaced();
+                        if (misplaced.Count > 0) Distribute(group.DrivesFor(drive.Form), misplaced);
+                    }
                 int count = group.Ports.Count;
                 if (count == 0) continue;
                 // Among equal priorities a new port goes first each second, so they share scarce goods and space.
@@ -210,19 +224,30 @@ namespace StorageNetwork
         private static PortState Import(List<IDrive> all, IImporter importer)
         {
             List<IOffer> offers = importer.Offers();
-            if (offers.Count == 0) return PortState.Idle;
+            return offers.Count == 0 ? PortState.Idle : Distribute(all, offers, mayDelete: true);
+        }
+
+        private static PortState Distribute(List<IDrive> all, List<IOffer> offers, bool mayDelete = false)
+        {
             float budget = MaxFlow;
+            bool refused = true, deleted = false;
             foreach (IOffer offer in offers)
             {
                 // Among equal priorities the drives that already hold the item come first, so it stays in one pile.
-                foreach (IDrive drive in all.Where(d => d.Free > Epsilon)
-                    .OrderByDescending(d => d.Priority).ThenByDescending(d => d.Has(offer.Kind)).ToList())
+                List<IDrive> willing = all.FindAll(d => d.Wants(offer.Kind) > 0);
+                refused &= willing.Count == 0;
+                foreach (IDrive drive in willing.Where(d => d.Free > Epsilon).OrderByDescending(d => d.Priority)
+                    .ThenByDescending(d => d.Wants(offer.Kind)).ThenByDescending(d => d.Has(offer.Kind)).ToList())
                 {
                     if (budget <= Epsilon) return PortState.Working;
                     budget -= offer.MoveTo(drive, drive.Free, budget);
                 }
+                if (!mayDelete || budget <= Epsilon || !willing.Exists(d => d.DeletesSurplus) || willing.Exists(d => d.Free > Epsilon)) continue;
+                float gone = offer.Delete(budget);
+                deleted |= gone > 0f;
+                budget -= gone;
             }
-            return budget < MaxFlow ? PortState.Working : PortState.Full;
+            return deleted ? PortState.Deleting : budget < MaxFlow ? PortState.Working : refused ? PortState.Refused : PortState.Full;
         }
 
         private static PortState Export(List<IDrive> all, IExporter exporter)
@@ -251,6 +276,44 @@ namespace StorageNetwork
         {
             if (unit > 0f && unit != 1f) keep = (float)(Math.Max(1.0, Math.Floor(keep / unit + Epsilon)) * unit);
             return stored < keep * 0.9f ? keep - stored : 0f;
+        }
+
+        /// <summary>The first pile with room for all of it, or -1. The game cuts off what goes above the limit of a pile.</summary>
+        public static int PileFor(IReadOnlyList<float> piles, float mass, float most)
+        {
+            for (int i = 0; i < piles.Count; i++) if (piles[i] + mass <= most) return i;
+            return -1;
+        }
+
+        /// <summary>The names, at most three, that a misspelled search is closest to. Empty when nothing is close.</summary>
+        public static List<string> Closest(string search, IEnumerable<string> names)
+        {
+            search = search.Trim().ToUpperInvariant();
+            if (search.Length < 3) return new List<string>();
+            var found = names.Distinct().Select(name => (name, wrong: Misspellings(search, name.ToUpperInvariant())))
+                .Where(n => n.wrong <= Math.Max(1, search.Length / 3)).ToList();
+            if (found.Count == 0) return new List<string>();
+            int best = found.Min(n => n.wrong);
+            return found.Where(n => n.wrong == best).Select(n => n.name)
+                .OrderBy(name => Math.Abs(name.Length - search.Length)).ThenBy(name => name, StringComparer.Ordinal).Take(3).ToList();
+        }
+
+        /// <summary>How many letters are wrong, missing or too many, compared with the part of the name that fits best.</summary>
+        private static int Misspellings(string search, string name)
+        {
+            var row = new int[name.Length + 1];
+            for (int i = 1; i <= search.Length; i++)
+            {
+                int diagonal = row[0];
+                row[0] = i;
+                for (int j = 1; j <= name.Length; j++)
+                {
+                    int above = row[j];
+                    row[j] = Math.Min(diagonal + (search[i - 1] == name[j - 1] ? 0 : 1), Math.Min(above, row[j - 1]) + 1);
+                    diagonal = above;
+                }
+            }
+            return row.Min();
         }
 
         /// <summary>The first cell of a building that has a cable, or -1.</summary>

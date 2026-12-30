@@ -351,13 +351,44 @@ namespace StorageNetwork
     }
 
     /// <summary>Holds goods of one form for the network.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
     public abstract class Drive : NetworkDevice, IDrive
     {
         [SerializeField] public Form form;
         [SerializeField] public float watts = 20f;
 
+        /// <summary>Set by the player: everything moves to the other drives, for example before the building is taken down.</summary>
+        [Serialize] private bool emptying;
+
         private MeterController meter;
         private bool? shown;
+
+        /// <summary>The items it is kept for, or null for anything.</summary>
+        protected virtual HashSet<Tag> Chosen => null;
+
+        public virtual bool DeletesSurplus => false;
+
+        public int Wants(int kind)
+        {
+            if (emptying) return 0;
+            HashSet<Tag> chosen = Chosen;
+            if (chosen == null || chosen.Count == 0) return 1;
+            foreach (Tag tag in chosen) if (tag.GetHash() == kind) return 2;
+            return 0;
+        }
+
+        public List<IOffer> Misplaced()
+        {
+            var offers = new List<IOffer>();
+            HashSet<Tag> chosen = Chosen;
+            if (emptying) Machine.CollectStored(Storage, offers);
+            else if (chosen != null && chosen.Count > 0) Machine.CollectReturns(Storage, chosen, offers);
+            return offers;
+        }
+
+        private void OnEmptyMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            "action_empty_contents", emptying ? ModStrings.StopEmptying : ModStrings.EmptyDrive, () => emptying = !emptying, Action.NumActions,
+            null, null, null, emptying ? ModStrings.StopEmptyingTooltip : ModStrings.EmptyDriveTooltip));
 
         public Form Form => form;
         public Storage Storage { get; private set; }
@@ -381,6 +412,7 @@ namespace StorageNetwork
             meter = new MeterController(GetComponent<KBatchedAnimController>(), "meter_target", "meter", Meter.Offset.Infront,
                 Grid.SceneLayer.NoLayer);
             base.OnSpawn();
+            Subscribe((int)GameHashes.RefreshUserMenu, OnEmptyMenu);
         }
 
         protected override void Refresh()
@@ -394,11 +426,43 @@ namespace StorageNetwork
             meter.SetPositionPercent(Mathf.Clamp01(Storage.MassStored() / Storage.capacityKg));
         }
 
-        protected override string Describe() => Group == null ? ModStrings.NoCable : Online ? ModStrings.Online : ModStrings.Offline;
+        protected override string Describe() => (Group == null ? ModStrings.NoCable : Online ? ModStrings.Online : ModStrings.Offline)
+            + (emptying ? "\n" + (Storage.MassStored() <= Network.Epsilon ? ModStrings.Emptied : ModStrings.Emptying) : "");
     }
 
     /// <summary>Holds liquids or gases. Only importers and exporters use it.</summary>
-    public class FluidDrive : Drive { }
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class FluidDrive : Drive
+    {
+        private TreeFilterable filter;
+
+        [Serialize] private bool deletesSurplus;
+        public override bool DeletesSurplus => deletesSurplus;
+
+        protected override HashSet<Tag> Chosen => filter == null ? null : filter.AcceptedTags;
+
+        protected override void OnSpawn()
+        {
+            filter = GetComponent<TreeFilterable>();
+            base.OnSpawn();
+            Subscribe((int)GameHashes.RefreshUserMenu, OnDeleteMenu);
+            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+        }
+
+        private void OnCopySettings(object data)
+        {
+            var source = (data as GameObject)?.GetComponent<FluidDrive>();
+            if (source != null) deletesSurplus = source.deletesSurplus;
+        }
+
+        private void OnDeleteMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            "action_empty_contents", deletesSurplus ? ModStrings.KeepSurplus : ModStrings.DeleteSurplus, () => deletesSurplus = !deletesSurplus, Action.NumActions,
+            null, null, null, deletesSurplus ? ModStrings.KeepSurplusTooltip : ModStrings.DeleteSurplusTooltip));
+
+        protected override string Describe() => base.Describe() + "\n" + (Chosen.Count > 0 ? ModStrings.OnlyChosen
+            : form == Form.Liquid ? ModStrings.AnyLiquid : ModStrings.AnyGas)
+            + (deletesSurplus ? "\n" + ModStrings.DeletesSurplus : "");
+    }
 
     /// <summary>An ordinary storage as far as the game is concerned, so duplicants and auto-sweepers can use it.</summary>
     [SerializationConfig(MemberSerialization.OptIn)]
@@ -524,6 +588,8 @@ namespace StorageNetwork
                 case PortState.Offline: return text + "\n" + ModStrings.Offline;
                 case PortState.NoDrive: return text + "\n" + ModStrings.NoDriveFor(form);
                 case PortState.Full: return text + "\n" + ModStrings.Full;
+                case PortState.Refused: return text + "\n" + ModStrings.Refused;
+                case PortState.Deleting: return text + "\n" + ModStrings.Deleting;
                 case PortState.Missing: return text + "\n" + ModStrings.Missing;
                 case PortState.Working: return text + "\n" + ModStrings.Working;
             }
@@ -586,12 +652,23 @@ namespace StorageNetwork
         private HashSet<Tag> Wanted => Accepted.Count > 0 ? Accepted : Autocrafter.Ingredients(Group, Cell);
         private HashSet<Storage> supplied = new HashSet<Storage>();
         private HashSet<Tag> goods = new HashSet<Tag>();
+        private Storage shelf;
 
         protected override void Refresh()
         {
             base.Refresh();
             supplied = Machine.Supplied(Cell);
             goods = Wanted;
+            shelf = Machine.Shelf(Cell);
+        }
+
+        /// <summary>What lies in the refrigerators and other storages that exporters of this network fill with the item.</summary>
+        public static float OnShelves(Group group, Tag item)
+        {
+            var shelves = new HashSet<Storage>();
+            foreach (IPort port in group.Ports)
+                if (port is StorageExporter exporter && exporter.shelf != null && exporter.goods.Contains(item)) shelves.Add(exporter.shelf);
+            return shelves.Sum(storage => storage.GetMassAvailable(item));
         }
 
         /// <summary>Whether an exporter of this network brings the item to that storage.</summary>
@@ -626,23 +703,93 @@ namespace StorageNetwork
         }
     }
 
-    /// <summary>Fills a pipe from the network. The game's own pipe output empties the buffer.</summary>
-    public class FluidExporter : StoragePort, IImporter, IExporter
+    /// <summary>The piece of ordinary pipe in a direct importer.</summary>
+    [SkipSaveFileSerialization]
+    public class ImporterConduit : Conduit
     {
+        /// <summary>An ordinary pipe warns here when it leads nowhere, but this one leads to the network.</summary>
+        protected override void OnConduitFlowRebuilt(object data) { }
+    }
+
+    /// <summary>
+    /// Stands on the pipe output of a building and is itself the pipe there. Two pipe ports cannot share a cell, but a
+    /// port and a pipe can, and that works for the ports of other mods too.
+    /// </summary>
+    public class DirectImporter : FluidImporter
+    {
+        private ConduitFlow flow;
+
+        protected override string DescribeTarget()
+        {
+            GameObject building = Grid.Objects[Cell, (int)(form == Form.Liquid ? ObjectLayer.LiquidConduitConnection : ObjectLayer.GasConduitConnection)];
+            return building == null ? ModStrings.NoOutput : string.Format(ModStrings.Target, building.GetProperName());
+        }
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            flow = Conduit.GetFlowManager(form == Form.Liquid ? ConduitType.Liquid : ConduitType.Gas);
+            // Before everything else: a building stops if its output pipe is not empty when it looks, which it does first.
+            flow.AddConduitUpdater(EmptyPipe, ConduitFlowPriority.First - 1);
+        }
+
+        protected override void OnCleanUp()
+        {
+            flow?.RemoveConduitUpdater(EmptyPipe);
+            base.OnCleanUp();
+        }
+
+        private void EmptyPipe(float dt)
+        {
+            float room = Storage.RemainingCapacity();
+            if (room <= Network.Epsilon || !flow.HasConduit(Cell)) return;
+            ConduitFlow.ConduitContents taken = flow.RemoveElement(Cell, room);
+            if (taken.mass > 0f) Storage.AddElement(taken.element, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount, do_disease_transfer: false);
+        }
+    }
+
+    /// <summary>Fills a pipe from the network. The game's own pipe output empties the buffer.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class FluidExporter : StoragePort, IImporter, IExporter, ISingleSliderControl
+    {
+        /// <summary>What stays in the network of each kind, so that only the surplus goes into the pipe.</summary>
+        [Serialize] private float reserve;
+
         private static readonly SimHashes[] Nothing = { SimHashes.Vacuum };
         private ConduitDispenser output;
 
-        protected override string Idle => ModStrings.PipeFull;
+        protected override string Idle => reserve > 0f && Group != null && Surplus(Group.DrivesFor(Form)).Count == 0 ? ModStrings.NoSurplus : ModStrings.PipeFull;
         protected override bool NeedsBuilding => false;
-        protected override string DescribeTarget() => ModStrings.ToPipe;
+        protected override string DescribeTarget() => reserve > 0f
+            ? string.Format(ModStrings.SurplusToPipe, GameUtil.GetFormattedMass(reserve)) : ModStrings.ToPipe;
 
         protected override void OnSpawn()
         {
             output = GetComponent<ConduitDispenser>();
             base.OnSpawn();
             GetComponent<TreeFilterable>().OnFilterChanged += tags => LimitOutput();
+            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
             LimitOutput();
         }
+
+        private void OnCopySettings(object data)
+        {
+            var source = (data as GameObject)?.GetComponent<FluidExporter>();
+            if (source != null) reserve = source.reserve;
+        }
+
+        private HashSet<Tag> Surplus(List<IDrive> drives) => reserve <= 0f ? Accepted
+            : new HashSet<Tag>(Accepted.Where(tag => drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag)) > reserve));
+
+        public string SliderTitleKey => ModStrings.ReserveTitleKey;
+        public string SliderUnits => STRINGS.UI.UNITSUFFIXES.MASS.KILOGRAM;
+        public int SliderDecimalPlaces(int index) => 0;
+        public float GetSliderMin(int index) => 0f;
+        public float GetSliderMax(int index) => form == Form.Liquid ? 100000f : 20000f;
+        public float GetSliderValue(int index) => reserve;
+        public void SetSliderValue(float value, int index) => reserve = Mathf.Max(0f, value);
+        public string GetSliderTooltipKey(int index) => ModStrings.ReserveTooltipKey;
+        public string GetSliderTooltip(int index) => Strings.Get(ModStrings.ReserveTooltipKey);
 
         /// <summary>What is no longer chosen goes back to the drives and not into the pipe. An empty list would mean everything.</summary>
         private void LimitOutput()
@@ -667,9 +814,10 @@ namespace StorageNetwork
         {
             var wishes = new List<IWish>();
             List<IDrive> drives = Group.DrivesFor(Form);
-            int kinds = Machine.Stocked(drives, Accepted).Count;
+            HashSet<Tag> surplus = Surplus(drives);
+            int kinds = Machine.Stocked(drives, surplus).Count;
             // Several liquids or gases share the buffer, so they also share the pipe.
-            if (kinds > 0) Machine.CollectRefills(Storage, Accepted, Storage.capacityKg / kinds, drives, wishes);
+            if (kinds > 0) Machine.CollectRefills(Storage, surplus, Storage.capacityKg / kinds, drives, wishes);
             return wishes;
         }
     }

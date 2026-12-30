@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1 (2026-12-30)
+
+- Fixed: the Autocrafter never ordered recipes with a liquid, such as Mush Bar and Tofu, because it looked for the water in the Disk Drives.
+- Liquid and Gas Drives can be kept for the liquids or gases you choose. Without a choice they take anything, as before.
+- Large and Huge Liquid Drive (100 t and 400 t), Large and Huge Gas Drive (20 t and 80 t).
+- "Empty Drive" moves the contents of any drive to the others, so it can be replaced without losing gas.
+- "Keep in Network" on Liquid and Gas Exporters: only the surplus goes into the pipe, for example to a vent.
+- Direct Liquid and Gas Importer: built right on the output of a reservoir or another building, with no pipe between.
+- "Delete Surplus" on Liquid and Gas Drives: what they accept but have no room for is deleted instead of blocking the pipe. Off by default.
+- Storage Cable can also be built from metal ore.
+- A search that finds nothing says so and suggests the closest name, for example "Did you mean Steel?".
+- The slider of exporters, terminals and Autocrafters says what it does.
+- The Autocrafter counts what exporters have put in refrigerators and other storages.
+
 ## 0.2.0 (2026-12-30)
 
 - Network Link: joins the networks of different bases, planetoids and rockets on a channel.

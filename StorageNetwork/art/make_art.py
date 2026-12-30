@@ -215,12 +215,14 @@ def gear(p, teeth, r, turn, colour, dark):
 
 
 # --- importer and exporter, 1 x 1, small enough to show the machine behind ---
-def port(p, inward, on, fluid=None):
+def port(p, inward, on, fluid=None, direct=False):
+    """A direct one has a brass face, since it takes the place of a pipe."""
+    body, light, shade = (BRASS, '#d9b679', BRASS_D) if direct else (BODY, LIGHT, SHADE)
     main, dark = (GREEN, GREEN_D) if inward else (ORANGE, ORANGE_D)
     if not on: main, dark = '#69736f', '#464e4c'
     p.rect(-79, -121, 20, 42, BRASS, INK, 6, 4); p.rect(59, -121, 20, 42, BRASS, INK, 6, 4)
-    p.poly([(-62, -152), (-50, -164), (52, -165), (64, -152), (63, -48), (51, -37), (-51, -36), (-63, -48)], BODY)
-    p.tone('M-58 -150 L-48 -160 L50 -161 L60 -150 L44 -144 L-44 -143 Z', LIGHT, .9); p.tone('M-58 -62 L58 -63 L59 -50 L50 -41 L-49 -40 L-59 -50 Z', SHADE, .9)
+    p.poly([(-62, -152), (-50, -164), (52, -165), (64, -152), (63, -48), (51, -37), (-51, -36), (-63, -48)], body)
+    p.tone('M-58 -150 L-48 -160 L50 -161 L60 -150 L44 -144 L-44 -143 Z', light, .9); p.tone('M-58 -62 L58 -63 L59 -50 L50 -41 L-49 -40 L-59 -50 Z', shade, .9)
     p.circle(0, -100, 41, DARK, INK, 6)
     if fluid:
         # A ring in the colour of the contents, and a drop or a puff.
@@ -353,7 +355,8 @@ def build_all():
     for name, colours, size, fill in (
             ('drive', STEEL, 1, lambda n: art(disks, n)), ('drive_large', LARGE, 2, lambda n: art(disks, n)),
             ('drive_huge', HUGE, 3, lambda n: art(rack, n)),
-            ('drive_liquid', STEEL, 1, lambda n: art(tank, n, False)), ('drive_gas', STEEL, 1, lambda n: art(tank, n, True))):
+            *((f'drive_{size}{kind}', colours, number, lambda n, gas=kind == 'gas': art(tank, n, gas)) for kind in ('liquid', 'gas')
+              for size, colours, number in (('', STEEL, 1), ('large_', LARGE, 2), ('huge_', HUGE, 3)))):
         k = whole('storagenetwork_' + name, 200, 400, (art(drive, 0, colours, size), art(drive, 1, colours, size)),
                       lambda on: [('meter_target', 0, 0, -197)], lambda b, fill=fill: group(fill(5)(b), 0, 3))
         k.symbol('meter_target', 140, 270, fill(0)()); k.symbol('meter_level', 140, 270, *(fill(i)() for i in range(9)))
@@ -380,6 +383,10 @@ def build_all():
 
     for name, inward, fluid in [(n + ('_' + f if f else ''), n == 'importer', f) for f in (None, 'liquid', 'gas') for n in ('importer', 'exporter')]:
         k = whole('storagenetwork_' + name, 200, 200, (art(port, inward, 0, fluid), art(port, inward, 1, fluid)), lambda on: [], lambda b: '')
+        k.anim('on', [('body', 1, 0, -100)]); made.append(k)
+
+    for fluid in ('liquid', 'gas'):
+        k = whole('storagenetwork_importer_direct_' + fluid, 200, 200, (art(port, 1, 0, fluid, True), art(port, 1, 1, fluid, True)), lambda on: [], lambda b: '')
         k.anim('on', [('body', 1, 0, -100)]); made.append(k)
 
     k = Kanim('storagenetwork_cable')
@@ -411,8 +418,12 @@ def preview(made, target):
     show('controller', 'off', 300, 1000, meter=0); show('drive', 'off', 700, 1000, meter=0); show('terminal', 'off', 900, 1000)
     show('importer', 'off', 1100, 1000); show('exporter', 'off', 1100, 800)
     show('controller', 'place', 1400, 1000); show('drive', 'place', 1700, 1000); show('terminal', 'place', 1900, 1000); show('importer', 'place', 2100, 1000); show('cable', 'LRU_place', 2100, 800)
-    for i, n in enumerate(kan): show(n, 'ui', 90 + i * 135, 1290 if n.startswith(('importer', 'exporter', 'cable')) else 1390)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="930" viewBox="0 0 2200 1860">{"".join(out)}</svg>', 1100, 930, target)
+    out.append('<rect y="1860" width="2200" height="500" fill="#6d8078"/><rect y="2270" width="2200" height="60" fill="#8b6f52"/>')
+    bigger = [f'drive_{size}_{kind}' for kind in ('liquid', 'gas') for size in ('large', 'huge')]
+    for i, n in enumerate(('importer_direct_liquid', 'importer_direct_gas')): show(n, 'on', 2110, 1500 + i * 230)
+    for i, n in enumerate(bigger): show(n, 'on', 110 + i * 190, 2270, meter=5 + i % 2); show(n, 'ui', 950 + i * 160, 2190); show(n, 'place', 1650 + i * 150, 2270)
+    for i, n in enumerate(n for n in kan if n not in bigger and 'direct' not in n): show(n, 'ui', 90 + i * 135, 1290 if n.startswith(('importer', 'exporter', 'cable')) else 1390)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1180" viewBox="0 0 2200 2360">{"".join(out)}</svg>', 1100, 1180, target)
 
 
 if __name__ == '__main__':
