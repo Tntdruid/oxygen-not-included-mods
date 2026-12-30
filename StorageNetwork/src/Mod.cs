@@ -48,6 +48,12 @@ namespace StorageNetwork
         public const string CraftServed = "Works for the Autocrafter";
         public const string CraftTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKAUTOCRAFTER.TITLE";
         public const string CraftTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKAUTOCRAFTER.TOOLTIP";
+        public const string LinkChannel = "Channel {0}";
+        public const string LinkOff = "Not linked: no power or switched off";
+        public const string LinkAlone = "No other powered link on this channel";
+        public const string LinkedTo = "Linked to:";
+        public const string LinkTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKLINK.TITLE";
+        public const string LinkTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKLINK.TOOLTIP";
         public const string NothingToImport = "Nothing to import right now";
         public const string NothingNeeded = "The building has what it needs";
         public const string Target = "Connected to: {0}";
@@ -149,6 +155,36 @@ namespace StorageNetwork
             go.AddOrGet<LogicOperationalController>();
             go.AddOrGet<EnergyConsumer>();
             go.AddOrGet<StorageController>();
+        }
+    }
+
+    public class LinkConfig : IBuildingConfig
+    {
+        public const string ID = "StorageNetworkLink";
+
+        public override BuildingDef CreateBuildingDef()
+        {
+            BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, 1, 2, "storagenetwork_link_kanim", 30, 60f,
+                new[] { 400f, 100f }, new[] { "Steel", "Plastic" }, 1600f, BuildLocationRule.OnFloor,
+                BUILDINGS.DECOR.PENALTY.TIER1, NOISE_POLLUTION.NONE);
+            def.RequiresPowerInput = true;
+            def.EnergyConsumptionWhenActive = NetworkLink.Watts;
+            def.SelfHeatKilowattsWhenActive = 1f;
+            def.PowerInputOffset = new CellOffset(0, 0);
+            def.LogicInputPorts = LogicOperationalController.CreateSingleInputPortList(new CellOffset(0, 1));
+            def.Floodable = false;
+            def.ViewMode = OverlayModes.SolidConveyor.ID;
+            def.AudioCategory = "Metal";
+            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SolidConveyorIDs, ID);
+            return def;
+        }
+
+        public override void DoPostConfigureComplete(GameObject go)
+        {
+            go.AddOrGet<LogicOperationalController>();
+            go.AddOrGet<EnergyConsumer>();
+            go.AddOrGet<CopyBuildingSettings>().copyGroupTag = new Tag(ID);
+            go.AddOrGet<NetworkLink>();
         }
     }
 
@@ -554,6 +590,12 @@ namespace StorageNetwork
                 "Ask, and it shall be dispensed.",
                 "Pick-up point for a Storage Network. Its list shows and searches everything in the network. Keeps the chosen items "
                 + "ready for Duplicants and Auto-Sweepers, and sends back what is no longer chosen.");
+            Strings.Add(ModStrings.LinkTitleKey, "Channel");
+            Strings.Add(ModStrings.LinkTooltipKey, "All powered Network Links on the same channel make one network, also between planetoids.");
+            ModStrings.AddBuilding(LinkConfig.ID, "Network Link",
+                "Distance is just a cable nobody has built yet.",
+                "Joins its Storage Network with those of all other Network Links on the same channel, also on other planetoids and in rockets. "
+                + "Both ends need power (480 W each). Without it they are separate networks again.");
             Strings.Add(ModStrings.CraftTitleKey, "Keep in Stock of Each Item");
             Strings.Add(ModStrings.CraftTooltipKey, "When the network has less than this of a chosen item, more is ordered on the machines.");
             ModStrings.AddBuilding(AutocrafterConfig.ID, "Autocrafter",
@@ -583,7 +625,7 @@ namespace StorageNetwork
                 LiquidDriveConfig.ID, LiquidImporterConfig.ID, LiquidExporterConfig.ID,
                 GasDriveConfig.ID, GasImporterConfig.ID, GasExporterConfig.ID
             });
-            techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID });
+            techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID });
         }
     }
 

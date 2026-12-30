@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 (2026-12-30)
+
+- Network Link: joins the networks of different bases, planetoids and rockets on a channel.
+
 ## 0.1.0 (2026-12-30)
 
 - First version: Storage Controller, Storage Cable, Disk Drive, Storage Importer and Storage Exporter for solid items.

@@ -116,6 +116,8 @@ namespace StorageNetwork
             Render1000ms(0f);
         }
 
+        protected void NetworkChanged() => net?.Changed();
+
         /// <summary>The game never lets duplicants or sweepers carry between storages with the same id, so nothing goes in circles.</summary>
         protected void ShareId(Storage storage)
         {
@@ -209,6 +211,86 @@ namespace StorageNetwork
             if (totals.Count > most) text += "\n    " + string.Format(ModStrings.More, totals.Count - most);
             return text;
         }
+    }
+
+    /// <summary>Joins networks without a cable, also on different planetoids.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class NetworkLink : NetworkDevice, ILink, ISingleSliderControl
+    {
+        public const float Watts = 480f;
+        private const int Channels = 10;
+
+        [Serialize] private int channel = 1;
+        private Operational operational;
+        private bool? shown;
+
+        public int Channel => channel;
+        public bool Powered => operational != null && operational.IsOperational;
+
+        protected override void OnSpawn()
+        {
+            channel = Mathf.Clamp(channel, 1, Channels);
+            operational = GetComponent<Operational>();
+            Subscribe((int)GameHashes.OperationalChanged, data => NetworkChanged());
+            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+            base.OnSpawn();
+        }
+
+        private void OnCopySettings(object data)
+        {
+            var source = (data as GameObject)?.GetComponent<NetworkLink>();
+            if (source != null) SetSliderValue(source.channel, 0);
+        }
+
+        private List<NetworkLink> Others()
+        {
+            Group group = Group;
+            if (group == null || !Powered) return new List<NetworkLink>();
+            return group.Links.Cast<NetworkLink>().Where(link => link != this && link.Powered && link.channel == channel).ToList();
+        }
+
+        protected override void Refresh()
+        {
+            operational.SetActive(Powered);
+            bool linked = Others().Count > 0;
+            if (shown == linked) return;
+            shown = linked;
+            Look.Play(this, linked ? "on" : "off");
+        }
+
+        protected override string Describe()
+        {
+            string text = string.Format(ModStrings.LinkChannel, channel);
+            if (Group == null) return text + "\n" + ModStrings.NoCable;
+            if (!Powered) return text + "\n" + ModStrings.LinkOff;
+            List<NetworkLink> others = Others();
+            if (others.Count == 0) return text + "\n" + ModStrings.LinkAlone;
+            text += "\n" + ModStrings.LinkedTo;
+            foreach (IGrouping<string, NetworkLink> place in others.GroupBy(PlaceName))
+                text += "\n    " + place.Key + (place.Count() > 1 ? " x" + place.Count() : "");
+            return text;
+        }
+
+        private static string PlaceName(NetworkLink link)
+        {
+            WorldContainer world = link.GetMyWorld();
+            var place = world == null ? null : world.GetComponent<ClusterGridEntity>();
+            return place == null ? link.GetProperName() : place.Name;
+        }
+
+        public string SliderTitleKey => ModStrings.LinkTitleKey;
+        public string SliderUnits => "";
+        public int SliderDecimalPlaces(int index) => 0;
+        public float GetSliderMin(int index) => 1f;
+        public float GetSliderMax(int index) => Channels;
+        public float GetSliderValue(int index) => channel;
+        public void SetSliderValue(float value, int index)
+        {
+            channel = Mathf.Clamp(Mathf.RoundToInt(value), 1, Channels);
+            NetworkChanged();
+        }
+        public string GetSliderTooltipKey(int index) => ModStrings.LinkTooltipKey;
+        public string GetSliderTooltip(int index) => Strings.Get(ModStrings.LinkTooltipKey);
     }
 
     /// <summary>Holds the chosen items ready for duplicants. Its filter list shows what the whole network has.</summary>

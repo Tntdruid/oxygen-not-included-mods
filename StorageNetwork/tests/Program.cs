@@ -34,6 +34,27 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a second controller takes over", Near(to.Got, 50) && to.State == PortState.Working);
 }
 {
+    // Three bases without a common cable: 0-2, 10-12 and 20-22.
+    var net = new Network(cell => new[] { cell - 1, cell + 1 });
+    foreach (int start in new[] { 0, 10, 20 }) for (int i = 0; i < 3; i++) net.AddCable(start + i);
+    var drive = new Drive(1000, 0); var from = new Importer(10); from.Pile[Coal] = 500;
+    var home = new Link(1); var away = new Link(11); var third = new Link(21) { Channel = 2 };
+    foreach (IDevice d in new IDevice[] { new Controller(2), drive, from, home, away, third }) net.Add(d);
+    net.Step();
+    Check("links on one channel join two bases", Near(drive.Total, 50) && net.FindAt(0) == net.FindAt(10));
+    Check("another channel stays apart", net.FindAt(20) != net.FindAt(0) && net.FindAt(20).Id != net.FindAt(0).Id && net.FindAt(0).Links.Count == 2);
+    third.Channel = 1; net.Changed();
+    Check("three bases can share a channel", net.FindAt(20) == net.FindAt(0) && net.FindAt(0).Links.Count == 3);
+    away.Powered = false; net.Changed(); net.Step();
+    Check("a link without power parts them", net.FindAt(0) != net.FindAt(10) && from.State == PortState.Offline && Near(drive.Total, 50));
+    away.Powered = true; net.Changed(); net.Step();
+    Check("and power joins them again", Near(drive.Total, 100));
+    net.Remove(home); net.Step();
+    Check("so does removing one", net.FindAt(0) != net.FindAt(10) && Near(drive.Total, 100));
+    var loose = new Link(99); net.Add(loose); net.Step();
+    Check("a link without cable joins nothing", net.Find(loose) == null && net.FindAt(0) != net.FindAt(10));
+}
+{
     var net = Line(5);
     var drive = new Drive(1000, 0); var from = new Importer(4); from.Pile[Coal] = 500;
     var lonely = new Importer(9);
@@ -234,6 +255,13 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
 Console.WriteLine(failed == 0 ? "All tests passed" : failed + " failed");
 return failed;
 
+class Link : ILink
+{
+    public int[] Cells { get; }
+    public int Channel { get; set; } = 1;
+    public bool Powered { get; set; } = true;
+    public Link(params int[] cells) { Cells = cells; }
+}
 class Controller : IController
 {
     public int[] Cells { get; }

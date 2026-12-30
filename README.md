@@ -3,7 +3,7 @@
 | Mod | What it does |
 |---|---|
 | [Multi-Pipe](MultiPipe) | One pipe with four separate channels, each with its own liquid or gas. Three sizes, up to 40 kg/s of liquid per channel. |
-| [Storage Network](StorageNetwork) | Digital storage for solids, liquids and gases, with importers, exporters, terminals and autocrafting. Inspired by Refined Storage for Minecraft. |
+| [Storage Network](StorageNetwork) | Digital storage for solids, liquids and gases, with importers, exporters, terminals, autocrafting and links between planetoids. Inspired by Refined Storage for Minecraft. |
 
 **Multi-Pipe**
 

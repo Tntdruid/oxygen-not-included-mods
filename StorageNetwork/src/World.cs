@@ -42,6 +42,7 @@ namespace StorageNetwork
             float mass = Network.Portion(Available(item), element.MassPerUnit, limit, budget);
             if (mass <= 0f) return 0f;
             Storage source = item.storage;
+            int world = item.GetMyWorldId();
             if (!element.Element.IsSolid)
             {
                 // Mixed by the game's own rules, so a drive has one pile of each liquid or gas.
@@ -55,18 +56,33 @@ namespace StorageNetwork
                 mass = element.Mass;
                 if (source == null) target.Store(item.gameObject, hide_popups: true);
                 else if (!source.Transfer(item.gameObject, target, block_events: false, hide_popups: true)) return 0f;
+                Recount(item, world);
                 return mass;
             }
             Pickupable part = item.Take(mass);
             if (part == null) return 0f;
             mass = part.PrimaryElement.Mass;
             target.Store(part.gameObject, hide_popups: true);
+            Recount(part, world);
             if (source != null && part != item)
             {
                 source.Trigger((int)GameHashes.OnStorageChange, item.gameObject);
                 source.OnStorageChange?.Invoke(item.gameObject);
             }
             return mass;
+        }
+
+        /// <summary>
+        /// Each world lists its own items, and the game only updates the lists when an item can or can no longer be fetched.
+        /// One that went straight to another world must be reported again, or nobody there knows about it.
+        /// </summary>
+        private static void Recount(Pickupable item, int from)
+        {
+            if (item == null || item.wasAbsorbed || item.GetMyWorldId() == from) return;
+            var monitor = item.GetSMI<FetchableMonitor.Instance>();
+            if (monitor == null || !monitor.IsInsideState(monitor.sm.fetchable)) return;
+            Game.Instance.Trigger((int)GameHashes.RemovedFetchable, item.gameObject);
+            Game.Instance.Trigger((int)GameHashes.AddedFetchable, item.gameObject);
         }
     }
 

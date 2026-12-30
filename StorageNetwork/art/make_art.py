@@ -180,6 +180,31 @@ def autocrafter(p, on):
         p.rect(x, y, 27, 27, ('#1f6674' if on else '#24333a') if used else '#171c20', INK, 4, 4)
         if used: p.rect(x + 8, y + 8, 11, 11, ORANGE if on and i < 3 else CYAN if on else LAMP_OFF, INK, 3, 2)
 
+def link(p, on):
+    p.rect(-84, -24, 40, 22, DARK); p.rect(44, -24, 40, 22, DARK)
+    p.poly([(-34, -196), (34, -196), (46, -150), (-46, -150)], BRASS)
+    p.poly([(-88, -138), (-70, -164), (72, -166), (90, -140), (88, -16), (-88, -14)], BODY)
+    p.tone('M-83 -136 L-67 -159 L69 -161 L85 -138 L64 -130 L-62 -129 Z', LIGHT, .9)
+    p.tone('M-85 -48 L85 -50 L85 -20 L-85 -18 Z', SHADE, .85)
+    p.path('M-88 -138 L-62 -129 L64 -130 L89 -140', 'none', INK, 5)
+    p.rect(-62, -112, 124, 54, DARK)
+    for i in range(5): p.rect(-52 + i * 22, -100, 15, 30, (ORANGE if i < 2 else CYAN) if on else LAMP_OFF, INK, 4, 3)
+    p.path('M-62 -36 L-14 -36', 'none', INK, 7)
+    p.circle(56, -36, 10, (CYAN if on else LAMP_OFF), INK, 5); p.circle(28, -36, 7, (GREEN if on else LAMP_OFF), INK, 4)
+    p.circle(0, -290, 90, BODY); p.tone('M-80 -262 A84 84 0 0 0 80 -262 A96 96 0 0 1 -80 -262', SHADE, .9)
+    for a in range(0, 360, 60): p.rivet(77 * math.cos(math.radians(a + 30)), -290 + 77 * math.sin(math.radians(a + 30)))
+    p.circle(0, -290, 64, BRASS); p.circle(0, -290, 53, DARK)
+    p.scratch('M-70 -330 L-58 -346')
+
+def portal(p, turn):
+    """The eye of the link: dark, or a swirl of three arms."""
+    p.circle(0, 0, 50, GLASS if turn is None else '#1d5866', INK, 5)
+    for arm in range(3):
+        pts = [(r * math.cos(math.radians((turn or 0) + arm * 120 + r * 3)), r * math.sin(math.radians((turn or 0) + arm * 120 + r * 3))) for r in range(12, 43, 5)]
+        p.path('M' + ' L'.join(f'{x:.1f} {y:.1f}' for x, y in pts), 'none', '#2f3a3f' if turn is None else CYAN, 8)
+    p.circle(0, 0, 13, '#3a474c' if turn is None else '#e6ffff', INK, 4)
+
+
 def gear(p, teeth, r, turn, colour, dark):
     pts = []
     for i in range(teeth):
@@ -348,6 +373,11 @@ def build_all():
     k.symbol('small', 64, 64, *(art(gear, 8, 20, 22 - i * 3.75, '#c9d2d6', STEEL[1])() for i in range(12)))
     k.anim('on', *([('small', i // 4, 34, -103), ('large', i // 4, -20, -132), ('body', 1, 0, -200)] for i in range(48))); made.append(k)
 
+    k = whole('storagenetwork_link', 200, 400, (art(link, 0), art(link, 1)),
+              lambda on: [('portal', 0, 0, -290)], lambda b: group(art(portal, 0)(b), 0, -90))
+    k.symbol('portal', 116, 116, art(portal, None)(), *(art(portal, i * 10)() for i in range(12)))
+    k.anim('on', *([('portal', 1 + i // 3, 0, -290), ('body', 1, 0, -200)] for i in range(36))); made.append(k)
+
     for name, inward, fluid in [(n + ('_' + f if f else ''), n == 'importer', f) for f in (None, 'liquid', 'gas') for n in ('importer', 'exporter')]:
         k = whole('storagenetwork_' + name, 200, 200, (art(port, inward, 0, fluid), art(port, inward, 1, fluid)), lambda on: [], lambda b: '')
         k.anim('on', [('body', 1, 0, -100)]); made.append(k)
@@ -376,12 +406,12 @@ def preview(made, target):
     show('controller', 'on', 500, 500, 15, 6); show('drive', 'on', 900, 500, meter=5); show('drive', 'on', 1100, 500, meter=1)
     show('terminal', 'on', 1300, 500); show('importer', 'on', 300, 500); show('exporter', 'on', 1500, 500)
     out.append('<rect y="1300" width="2200" height="600" fill="#6d8078"/><rect y="1750" width="2200" height="60" fill="#8b6f52"/>')
-    for i, (n, level) in enumerate((('drive', 5), ('drive_large', 5), ('drive_huge', 5), ('drive_liquid', 5), ('drive_gas', 5), ('autocrafter', None))): show(n, 'on', 120 + i * 205, 1750, meter=level)
-    for i, n in enumerate(('importer', 'importer_liquid', 'importer_gas', 'exporter', 'exporter_liquid', 'exporter_gas')): show(n, 'on', 1350 + i % 3 * 250, 1500 + i // 3 * 230)
+    for i, (n, level) in enumerate((('drive', 5), ('drive_large', 5), ('drive_huge', 5), ('drive_liquid', 5), ('drive_gas', 5), ('autocrafter', None), ('link', None))): show(n, 'on', 110 + i * 190, 1750, meter=level)
+    for i, n in enumerate(('importer', 'importer_liquid', 'importer_gas', 'exporter', 'exporter_liquid', 'exporter_gas')): show(n, 'on', 1480 + i % 3 * 240, 1500 + i // 3 * 230)
     show('controller', 'off', 300, 1000, meter=0); show('drive', 'off', 700, 1000, meter=0); show('terminal', 'off', 900, 1000)
     show('importer', 'off', 1100, 1000); show('exporter', 'off', 1100, 800)
     show('controller', 'place', 1400, 1000); show('drive', 'place', 1700, 1000); show('terminal', 'place', 1900, 1000); show('importer', 'place', 2100, 1000); show('cable', 'LRU_place', 2100, 800)
-    for i, n in enumerate(kan): show(n, 'ui', 100 + i * 144, 1290 if n.startswith(('importer', 'exporter', 'cable')) else 1390)
+    for i, n in enumerate(kan): show(n, 'ui', 90 + i * 135, 1290 if n.startswith(('importer', 'exporter', 'cable')) else 1390)
     render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="930" viewBox="0 0 2200 1860">{"".join(out)}</svg>', 1100, 930, target)
 
 

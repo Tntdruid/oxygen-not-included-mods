@@ -15,6 +15,13 @@ namespace StorageNetwork
 
     public interface IController : IDevice { bool Powered { get; } }
 
+    /// <summary>Joins the cable it stands on with those of all other powered links on the same channel, however far away.</summary>
+    public interface ILink : IDevice
+    {
+        int Channel { get; }
+        bool Powered { get; }
+    }
+
     public interface IDrive : IDevice
     {
         /// <summary>Higher is filled first and emptied last.</summary>
@@ -59,6 +66,7 @@ namespace StorageNetwork
         public readonly List<IController> Controllers = new List<IController>();
         public readonly List<IDrive> Drives = new List<IDrive>();
         public readonly List<IPort> Ports = new List<IPort>();
+        public readonly List<ILink> Links = new List<ILink>();
 
         public List<IDrive> DrivesFor(Form form) => Drives.FindAll(drive => drive.Form == form);
 
@@ -95,6 +103,9 @@ namespace StorageNetwork
         public void Add(IDevice device) { devices.Add(device); dirty = true; }
         public void Remove(IDevice device) { if (devices.Remove(device)) dirty = true; }
 
+        /// <summary>To be called when a link has changed channel, or gained or lost power.</summary>
+        public void Changed() { dirty = true; }
+
         public Group Find(IDevice device)
         {
             Rebuild();
@@ -125,6 +136,8 @@ namespace StorageNetwork
                     list.Add(device);
                 }
 
+            ILookup<int, ILink> channels = devices.OfType<ILink>().Where(link => link.Powered).ToLookup(link => link.Channel);
+
             foreach (int start in cables)
             {
                 if (groupAt.ContainsKey(start)) continue;
@@ -147,6 +160,9 @@ namespace StorageNetwork
                     {
                         groupOf[device] = group;
                         foreach (int other in device.Cells) Visit(other);
+                        if (!(device is ILink link) || !link.Powered) continue;
+                        foreach (ILink far in channels[link.Channel])
+                            foreach (int other in far.Cells) Visit(other);
                     }
                 }
             }
@@ -157,6 +173,7 @@ namespace StorageNetwork
                 if (device is IController controller) group.Controllers.Add(controller);
                 if (device is IDrive drive) group.Drives.Add(drive);
                 if (device is IPort port) group.Ports.Add(port);
+                if (device is ILink link) group.Links.Add(link);
             }
         }
 

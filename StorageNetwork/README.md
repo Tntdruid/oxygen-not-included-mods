@@ -6,6 +6,7 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Storage Cable**: joins neighbouring cables by itself. Can share a cell with buildings, pipes and wires. A building is connected when a cable runs through one of its cells. In the Conveyor Overlay a port icon shows where: blue when connected, grey when not.
 - **Disk Drive**: 100 t. Duplicants and Auto-Sweepers can take items out of it, and deliver the items chosen in its filter. The network ignores that filter.
 - **Autocrafter**: keeps 1-10,000 kg in stock of each chosen item by filling the queues of the machines on the network, also for ingredients that have to be made first.
+- **Network Link** (steel and plastic): joins its network with those of all other Network Links on the same channel (1-10), also on other planetoids and in rockets. 480 W each.
 - **Large Disk Drive** (steel) and **Huge Disk Drive** (steel and plastic): 400 t and 1600 t. Otherwise like the Disk Drive.
 - **Storage Terminal**: pick-up point for duplicants. Its list shows and searches everything in the network. Keeps 1-1000 kg ready of each chosen item (20 t in all) and sends back what is no longer chosen.
 - **Storage Importer**: built on top of a building. Moves its products, what duplicants may take out of it, and items on the floor in front of it into the Disk Drives. Without a building it is a drop-off: duplicants deliver the chosen items to it, and it takes items from the floor in its cell.
@@ -14,13 +15,14 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Liquid Importer** and **Gas Importer**: empty a pipe into the drives. They take everything that comes.
 - **Liquid Exporter** and **Gas Exporter**: fill a pipe with what is chosen in their list. Several choices share the pipe.
 
-All are in Conveyance and need Solid Management (`SolidManagement`); the two larger disk drives need `SolidSpace`.
+All are in Conveyance and need Solid Management (`SolidManagement`); the two larger disk drives and the Network Link need `SolidSpace`.
 
 ## Rules
 
 - Importers and exporters stand on top of the building they serve, or inside the floor, ceiling or wall right next to it. The cable must run through the cell of the importer or exporter.
 - Importers and exporters move nothing until items are chosen in their filter.
 - Priority: a Disk Drive with higher priority is filled first and emptied last. An exporter or importer with higher priority goes first when goods or space are scarce. Equal priorities share.
+- Linked networks are one network: one powered controller runs them all, terminals show the goods of every base, and an Autocrafter uses all their machines. A controller in each base keeps both going if the link loses power. Items never get lost: they stay in the drive they are in.
 - "Forbid Pickup" on a Disk Drive makes duplicants use the terminals. Items outside a terminal then do not count as available.
 - 50 kg/s per importer or exporter. Countable items move whole.
 - Items keep their temperature, germs and freshness, and exchange heat and rot in a Disk Drive as in an ordinary storage.
