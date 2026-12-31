@@ -22,8 +22,8 @@ namespace MultiPipe
         private const float Lane = 15f, ClampStart = 61f, ClampEnd = 85f, Border = 100f;
         private static readonly float[] Widths = { 1f, 1.22f, 1.48f };
 
-        /// <summary>Three sizes of pipe, input and output.</summary>
-        private const int Pictures = 5;
+        /// <summary>Three sizes of pipe, input, output and connector.</summary>
+        private const int Pictures = 6, Connector = 5;
 
         private sealed class Chunk
         {
@@ -40,7 +40,7 @@ namespace MultiPipe
         private static readonly List<Vector2> uvs = new List<Vector2>();
         private static readonly List<Color32> colours = new List<Color32>();
         private static readonly List<int> movingTriangles = new List<int>(), stillTriangles = new List<int>();
-        private static readonly List<int>[] artTriangles = { new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+        private static readonly List<int>[] artTriangles = { new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>() };
         private static readonly Color32 White = new Color32(255, 255, 255, 255);
         private static Texture2D picture;
         private static Material moving, still;
@@ -102,6 +102,8 @@ namespace MultiPipe
             var position = new Vector3(0f, 0f, overlay ? ordinary + 0.1f : Grid.GetLayerZ(kind.Scene) - 0.5f);
             GridArea area = GridVisibleArea.GetVisibleArea();
             int rebuilds = 0;
+            // The game leaves the connector where it is, since it is a pipe.
+            float connector = Grid.GetLayerZ(kind.PortScene) - 0.25f;
             for (int row = Mathf.Max(0, area.Min.y) / ChunkSize; row <= area.Max.y / ChunkSize; row++)
                 for (int column = Mathf.Max(0, area.Min.x) / ChunkSize; column <= area.Max.x / ChunkSize; column++)
                 {
@@ -111,7 +113,7 @@ namespace MultiPipe
                         if (chunk.ArtDirty) BuildArt(chunk, column, row);
                         for (int i = 0; i < Pictures; i++)
                             if (chunk.HasArt[i])
-                                Graphics.DrawMesh(chunk.Art, new Vector3(0f, 0f, ordinary + (i < 3 ? 0.15f : -0.25f)),
+                                Graphics.DrawMesh(chunk.Art, new Vector3(0f, 0f, i == Connector ? connector : ordinary + (i < 3 ? 0.15f : -0.25f)),
                                     Quaternion.identity, artMaterials[i], layer, null, i);
                     }
                     if (!drops) continue;
@@ -139,7 +141,7 @@ namespace MultiPipe
             // Blending (picture + white) over the picture adds just the alpha, like the highlight of the game.
             material.color = new Color(1f, 1f, 1f, colour.a);
             Grid.CellToXY(Grid.PosToCell(target), out int x, out int y);
-            var position = new Vector3(x + 0.5f, y + 0.5f, ordinary + (picture < 3 ? 0.05f : -0.3f));
+            var position = new Vector3(x + 0.5f, y + 0.5f, picture == Connector ? Grid.GetLayerZ(kind.PortScene) - 0.3f : ordinary + (picture < 3 ? 0.05f : -0.3f));
             Graphics.DrawMesh(square, Matrix4x4.TRS(position, Quaternion.identity, new Vector3(half.x, half.y, 1f)), material, layer);
         }
 
@@ -154,8 +156,8 @@ namespace MultiPipe
                 return true;
             }
             if (!go.TryGetComponent(out MultiPipePort port) || port.type != kind.Type) return false;
-            picture = port.isInput ? 3 : 4;
-            frame = port.Channel + 1;
+            picture = port.isConnector ? Connector : port.isInput ? 3 : 4;
+            frame = port.Channel == Network.Sort ? Network.Channels + 1 : port.Channel + 1;
             return true;
         }
 
@@ -174,6 +176,7 @@ namespace MultiPipe
                     int cell = Grid.XYToCell(x, y);
                     AddPicture(Grid.Objects[cell, (int)kind.Layer], x + 0.5f, y + 0.5f);
                     AddPicture(Grid.Objects[cell, (int)kind.PortLayer], x + 0.5f, y + 0.5f);
+                    AddPicture(Grid.Objects[cell, (int)kind.ConduitLayer], x + 0.5f, y + 0.5f);
                 }
             if (chunk.Art == null) chunk.Art = new Mesh { name = "MultiPipeArt", indexFormat = IndexFormat.UInt32 };
             chunk.Art.Clear();

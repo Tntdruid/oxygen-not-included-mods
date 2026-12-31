@@ -26,7 +26,9 @@ namespace MultiPipe
         {
             this.flow = flow;
             view = new FlowView(Net, PipeKind.Of(type));
-            flow.AddConduitUpdater(dt => Net.Step(ports));
+            // Before everything else: a building stops if its output pipe is not empty when it looks, which it does first.
+            flow.AddConduitUpdater(dt => Net.Step(ports), ConduitFlowPriority.First - 1);
+            flow.AddConduitUpdater(dt => { foreach (IPort port in ports) (port as MultiPipePort)?.TakeBack(); }, ConduitFlowPriority.LastPostUpdate);
         }
 
         /// <summary>Starts over when another save has been loaded.</summary>
@@ -257,6 +259,9 @@ namespace MultiPipe
     /// <summary>The channel buttons in the side screen, for finished ports and for their blueprints.</summary>
     public abstract class ChannelChoice : KMonoBehaviour, FewOptionSideScreen.IFewOptionSideScreen
     {
+        /// <summary>Not for outputs.</summary>
+        [SerializeField] public bool canSort;
+
         public abstract int Channel { get; set; }
 
         protected override void OnPrefabInit()
@@ -268,25 +273,27 @@ namespace MultiPipe
         private void OnCopySettings(object data)
         {
             var source = (data as GameObject)?.GetComponent<ChannelChoice>();
-            if (source != null) Channel = source.Channel;
+            if (source != null && (canSort || source.Channel != Network.Sort)) Channel = source.Channel;
         }
 
         private static Tag TagOf(int channel) => new Tag("MultiPipeChannel" + channel);
 
         public FewOptionSideScreen.IFewOptionSideScreen.Option[] GetOptions()
         {
-            var options = new FewOptionSideScreen.IFewOptionSideScreen.Option[Network.Channels + 1];
-            Sprite icon = Assets.GetSprite("icon_category_plumbing");
-            for (int c = Network.Closed; c < Network.Channels; c++)
-                options[c + 1] = new FewOptionSideScreen.IFewOptionSideScreen.Option(TagOf(c), ModStrings.NameOf(c),
-                    new Tuple<Sprite, Color>(icon, ModStrings.ColorOf(c)),
-                    c == Network.Closed ? ModStrings.ClosedTooltip : ModStrings.ChannelTooltip);
-            return options;
+            var options = new List<FewOptionSideScreen.IFewOptionSideScreen.Option> { OptionOf(Network.Closed, ModStrings.ClosedTooltip) };
+            // Before the channels: the list only shows four rows without scrolling.
+            if (canSort) options.Add(OptionOf(Network.Sort, ModStrings.SortTooltip));
+            for (int c = 0; c < Network.Channels; c++) options.Add(OptionOf(c, ModStrings.ChannelTooltip));
+            return options.ToArray();
         }
+
+        private static FewOptionSideScreen.IFewOptionSideScreen.Option OptionOf(int channel, string tooltip) =>
+            new FewOptionSideScreen.IFewOptionSideScreen.Option(TagOf(channel), ModStrings.NameOf(channel),
+                new Tuple<Sprite, Color>(Assets.GetSprite("icon_category_plumbing"), ModStrings.ColorOf(channel)), tooltip);
 
         public void OnOptionSelected(FewOptionSideScreen.IFewOptionSideScreen.Option option)
         {
-            for (int c = Network.Closed; c < Network.Channels; c++)
+            for (int c = Network.Sort; c < Network.Channels; c++)
                 if (option.tag == TagOf(c)) Channel = c;
         }
 
@@ -297,32 +304,94 @@ namespace MultiPipe
     [SerializationConfig(MemberSerialization.OptIn)]
     public class MultiPipePortPlan : ChannelChoice
     {
-        [SerializeField] public ConduitType type = ConduitType.Liquid;
         [Serialize] private int channel = Network.Closed;
 
         public override int Channel { get => channel; set => channel = value; }
     }
 
-    /// <summary>Joins an ordinary pipe in the same cell to one channel.</summary>
+    /// <summary>The piece of ordinary pipe in a connector.</summary>
+    [SkipSaveFileSerialization]
+    public class ConnectorConduit : Conduit
+    {
+        /// <summary>An ordinary pipe warns here when it leads nowhere, but this one leads to the Multi-Pipe.</summary>
+        protected override void OnConduitFlowRebuilt(object data) { }
+    }
+
+    /// <summary>Joins an ordinary pipe in the same cell to one channel. A connector is that pipe itself.</summary>
     [SerializationConfig(MemberSerialization.OptIn)]
     public class MultiPipePort : ChannelChoice, IPort
     {
         [SerializeField] public bool isInput;
+        /// <summary>Goes the way the building in the cell needs, instead of always in or out.</summary>
+        [SerializeField] public bool isConnector;
         [SerializeField] public ConduitType type = ConduitType.Liquid;
         // Closed until a channel is picked, so a new port never lets the wrong thing through.
         [Serialize] private int channel = Network.Closed;
+
+        [Serialize] private int[] sorted = new int[Network.Channels];
 
         private static StatusItem status;
         private PipeWorld world;
         private int cell;
 
+        public int[] Sorted => sorted;
+
+        private GameObject building;
+        private bool fills, empties;
+
         public int Cell => cell;
-        public bool IsInput => isInput;
+        public bool IsInput => isConnector ? FindBuilding() && fills : isInput;
+        int IPort.Channel => isConnector && !FindBuilding() ? Network.Closed : channel;
+
+        /// <summary>Whether a finished building has a pipe connection here. Only looks closer when it is another building.</summary>
+        private bool FindBuilding()
+        {
+            GameObject found = Grid.Objects[cell, (int)PipeKind.Of(type).PortLayer];
+            if (found != building || found == null)
+            {
+                building = found;
+                fills = empties = false;
+                if (found != null && found.TryGetComponent(out BuildingComplete complete)) Inspect(complete);
+            }
+            // Tried until it succeeds: the game sorts out its pipe networks a moment after something is built.
+            if (building != null && !fills && !empties) InspectNetwork();
+            return fills || empties;
+        }
+
+        /// <summary>Main and extra connections, found the same way as the buildings do it themselves.</summary>
+        private void Inspect(BuildingComplete target)
+        {
+            BuildingDef def = target.Def;
+            fills = def.OutputConduitType == type && target.GetUtilityOutputCell() == cell;
+            empties = def.InputConduitType == type && target.GetUtilityInputCell() == cell;
+            int origin = target.NaturalBuildingCell();
+            foreach (ISecondaryOutput extra in target.GetComponents<ISecondaryOutput>())
+                fills |= extra.HasSecondaryConduitType(type) && Grid.OffsetCell(origin, extra.GetSecondaryConduitOffset(type)) == cell;
+            foreach (ISecondaryInput extra in target.GetComponents<ISecondaryInput>())
+                empties |= extra.HasSecondaryConduitType(type) && Grid.OffsetCell(origin, extra.GetSecondaryConduitOffset(type)) == cell;
+        }
+
+        /// <summary>
+        /// Other mods can give a building ports of their own kind, which only the pipe network knows. Used last, since
+        /// the game's own overflow valve is listed there with an output as an input.
+        /// </summary>
+        private void InspectNetwork()
+        {
+            if (!(Conduit.GetNetworkManager(type).GetNetworkForCell(cell) is FlowUtilityNetwork network)) return;
+            foreach (FlowUtilityNetwork.IItem item in network.sources) fills |= item.Cell == cell && item.GameObject == building;
+            foreach (FlowUtilityNetwork.IItem item in network.sinks) empties |= item.Cell == cell && item.GameObject == building;
+        }
 
         public override int Channel
         {
             get => channel;
-            set { channel = value; if (isSpawned) ShowChannel(); }
+            set
+            {
+                channel = value;
+                // Picking again starts the sorting over.
+                sorted = new int[Network.Channels];
+                if (isSpawned) ShowChannel();
+            }
         }
 
         protected override void OnPrefabInit()
@@ -341,7 +410,8 @@ namespace MultiPipe
         {
             base.OnSpawn();
             cell = Grid.PosToCell(this);
-            if (channel < 0 || channel >= Network.Channels) channel = Network.Closed;
+            if (channel >= Network.Channels || channel < 0 && !(canSort && channel == Network.Sort)) channel = Network.Closed;
+            if (sorted == null || sorted.Length != Network.Channels) sorted = new int[Network.Channels];
             world = PipeWorld.Of(type);
             world.AddPort(this);
             if (status == null)
@@ -360,27 +430,74 @@ namespace MultiPipe
 
         private void ShowChannel()
         {
-            GetComponent<KBatchedAnimController>().Play(channel == Network.Closed ? "off" : "channel" + channel);
+            GetComponent<KBatchedAnimController>().Play(channel == Network.Sort ? "sort" : channel == Network.Closed ? "off" : "channel" + channel);
             PipeWorld.Redraw(type, cell);
         }
 
         private string Describe()
         {
             if (channel == Network.Closed) return ModStrings.PickChannel;
+            if (channel == Network.Sort) return DescribeSorting();
             string name = PipeWorld.ChannelName(channel) + ": ";
             Pool pool = world.Net.GetPool(cell, channel);
             if (pool == null) return name + ModStrings.NoMultiPipe;
-            if (isInput && !pool.Content.CanMix(Peek()))
-                return name + string.Format(ModStrings.Blocked, PipeWorld.Describe(pool.Content));
-            return name + PipeWorld.Describe(pool.Content);
+            if (isConnector)
+            {
+                if (!FindBuilding()) return name + ModStrings.NoBuilding;
+                name = string.Format(fills ? ModStrings.TakesFrom : ModStrings.DeliversTo, building.GetProperName()) + "\n" + name;
+            }
+            if (IsInput && !pool.Content.CanMix(Peek()))
+                return name + string.Format(ModStrings.Blocked, PipeWorld.Describe(pool.Content)) + "\n" + ModStrings.TrySort;
+            return name + PipeWorld.Describe(pool.Content) + (IsInput && pool.IsFull ? "\n" + ModStrings.Full : "");
         }
+
+        private string DescribeSorting()
+        {
+            if (world.Net.Find(cell) == null) return ModStrings.SortName + ": " + ModStrings.NoMultiPipe;
+            if (isConnector && !FindBuilding()) return ModStrings.SortName + ": " + ModStrings.NoBuilding;
+            if (!IsInput) return ModStrings.SortWrongWay;
+            string text = ModStrings.Sorts;
+            if (isConnector) text = string.Format(ModStrings.TakesFrom, building.GetProperName()) + "\n" + text;
+            for (int c = 0; c < Network.Channels; c++)
+                if (sorted[c] != 0)
+                    text += "\n" + PipeWorld.ChannelName(c) + ": " + ElementName(sorted[c])
+                        + (world.Net.GetPool(cell, c).IsFull ? ". " + ModStrings.Full : "");
+            Fluid waiting = Peek();
+            if (!waiting.IsEmpty && System.Array.IndexOf(sorted, waiting.Element) < 0)
+                text += "\n" + string.Format(ModStrings.SortNoChannel, ElementName(waiting.Element));
+            return text;
+        }
+
+        private static string ElementName(int element) => ElementLoader.FindElementByHash((SimHashes)element)?.name ?? "?";
 
         public Fluid Peek() => Convert(Conduit.GetFlowManager(type).GetContents(cell));
 
         public Fluid Take(float mass) => Convert(Conduit.GetFlowManager(type).RemoveElement(cell, mass));
 
-        public float Give(Fluid fluid) => Conduit.GetFlowManager(type).AddElement(cell, (SimHashes)fluid.Element,
-            fluid.Mass, fluid.Temperature, fluid.Disease, fluid.Germs);
+        public float Give(Fluid fluid)
+        {
+            ConduitFlow flow = Conduit.GetFlowManager(type);
+            Node node = isConnector ? world.Net.Find(cell) : null;
+            if (node == null) return flow.AddElement(cell, (SimHashes)fluid.Element, fluid.Mass, fluid.Temperature, fluid.Disease, fluid.Germs);
+            // No ordinary pipe has to carry this, so a building gets as much as the Multi-Pipe can move.
+            if (!flow.HasConduit(cell)) return 0f;
+            Fluid held = Peek();
+            if (!held.CanMix(fluid)) return 0f;
+            Fluid part = fluid.Part(node.Size - held.Mass);
+            if (part.IsEmpty) return 0f;
+            held.Add(part);
+            flow.SetContents(cell, new ConduitFlow.ConduitContents((SimHashes)held.Element, held.Mass, held.Temperature, held.Disease, held.Germs));
+            return part.Mass;
+        }
+
+        /// <summary>What a building had no room for goes back, since a save only keeps what an ordinary pipe can hold.</summary>
+        internal void TakeBack()
+        {
+            if (!isConnector || channel < 0) return;
+            float excess = Peek().Mass - PipeKind.Of(type).Unit;
+            if (excess <= Fluid.Epsilon || IsInput) return;
+            if (world.Net.GetPool(cell, channel)?.Content.CanMix(Peek()) == true) world.Net.GiveBack(cell, channel, Take(excess));
+        }
 
         private static Fluid Convert(ConduitFlow.ConduitContents contents) =>
             contents.element == SimHashes.Vacuum || contents.mass <= 0f

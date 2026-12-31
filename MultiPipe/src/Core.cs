@@ -83,6 +83,8 @@ namespace MultiPipe
 
         /// <summary>What all pipes together have room for.</summary>
         public float Capacity { get; internal set; }
+        /// <summary>More comes in than goes out, so inputs have to wait.</summary>
+        public bool IsFull => !Content.IsEmpty && Capacity - Content.Mass <= Capacity * 0.001f;
         /// <summary>Per second: the smallest pipe decides.</summary>
         public float Flow { get; internal set; }
 
@@ -138,8 +140,10 @@ namespace MultiPipe
     public interface IPort
     {
         int Cell { get; }
-        /// <summary>Network.Closed until the player has picked one.</summary>
+        /// <summary>Network.Closed until the player has picked one. Network.Sort: an input that picks by what comes.</summary>
         int Channel { get; }
+        /// <summary>For sorting: the element each channel was picked for, or 0. Kept, so a channel that runs empty is not given away.</summary>
+        int[] Sorted { get; }
         bool IsInput { get; }
         /// <summary>Input: what is waiting in the ordinary pipe.</summary>
         Fluid Peek();
@@ -153,6 +157,7 @@ namespace MultiPipe
     {
         public const int Channels = 4;
         public const int Closed = -1;
+        public const int Sort = -2;
 
         private readonly Dictionary<int, Node> nodes = new Dictionary<int, Node>();
         private readonly Func<int, int[]> neighbours;
@@ -212,6 +217,13 @@ namespace MultiPipe
                 rest[c] = Fluid.Empty;
             }
             return rest;
+        }
+
+        /// <summary>Returns what an output had no use for. It came from here, so it fits, and it does not count as flow.</summary>
+        public void GiveBack(int cell, int channel, Fluid fluid)
+        {
+            GetPool(cell, channel).Content.Add(fluid);
+            Find(cell).Moved[channel] += fluid.Mass;
         }
 
         /// <summary>The part of the content that is saved with this pipe.</summary>
@@ -300,6 +312,13 @@ namespace MultiPipe
             int count = ports.Count;
             foreach (IPort port in ports)
             {
+                if (port.Channel == Sort)
+                {
+                    Node node = Find(port.Cell);
+                    if (node == null) continue;
+                    foreach (Pool each in node.Pools) each.InBudget = each.OutBudget = each.Flow;
+                    continue;
+                }
                 Pool pool = PoolOf(port);
                 if (pool != null) pool.InBudget = pool.OutBudget = pool.Flow;
             }
@@ -313,11 +332,11 @@ namespace MultiPipe
             for (int i = 0; i < count; i++)
             {
                 IPort port = ports[(turn + i) % count];
-                if (port.IsInput) Receive(port);
+                if (port.IsInput) Receive(port, ports);
             }
         }
 
-        private Pool PoolOf(IPort port) => port.Channel == Closed ? null : Find(port.Cell)?.Pools[port.Channel];
+        private Pool PoolOf(IPort port) => port.Channel < 0 ? null : Find(port.Cell)?.Pools[port.Channel];
 
         private void Send(IPort port)
         {
@@ -332,18 +351,56 @@ namespace MultiPipe
             if (pool.Content.IsEmpty && pool.HasBorder) dirty = true;
         }
 
-        private void Receive(IPort port)
+        /// <summary>
+        /// The channel for an element: the one used before, else one that holds it, else the one another sorter in the
+        /// network uses for it, else an empty one that no other input counts on.
+        /// </summary>
+        private int PickChannel(IPort port, int element, IList<IPort> ports)
         {
-            Pool pool = PoolOf(port);
-            if (pool == null) return;
+            Node node = Find(port.Cell);
+            if (node == null) return Closed;
+            int known = Array.IndexOf(port.Sorted, element);
+            if (known >= 0 && (node.Pools[known].Content.IsEmpty || node.Pools[known].Content.Element == element)) return known;
+            int held = Closed, shared = Closed, free = Closed;
+            for (int c = Channels - 1; c >= 0; c--)
+            {
+                Pool pool = node.Pools[c];
+                if (!pool.Content.IsEmpty)
+                {
+                    if (pool.Content.Element == element) held = c;
+                    continue;
+                }
+                bool taken = port.Sorted[c] != 0;
+                foreach (IPort other in ports)
+                {
+                    if (other == port || !other.IsInput || other.Channel != c && other.Channel != Sort) continue;
+                    if (Find(other.Cell)?.Pools[c] != pool) continue;
+                    if (other.Channel == c) taken = true;
+                    else if (other.Sorted[c] == element) shared = c;
+                    else if (other.Sorted[c] != 0) taken = true;
+                }
+                if (!taken) free = c;
+            }
+            int picked = held != Closed ? held : shared != Closed ? shared : free;
+            if (picked == Closed) return Closed;
+            if (known >= 0) port.Sorted[known] = 0;
+            port.Sorted[picked] = element;
+            return picked;
+        }
+
+        private void Receive(IPort port, IList<IPort> ports)
+        {
             Fluid waiting = port.Peek();
-            if (waiting.IsEmpty || !pool.Content.CanMix(waiting)) return;
+            if (waiting.IsEmpty) return;
+            int channel = port.Channel == Sort ? PickChannel(port, waiting.Element, ports) : port.Channel;
+            Pool pool = channel < 0 ? null : Find(port.Cell)?.Pools[channel];
+            if (pool == null || !pool.Content.CanMix(waiting)) return;
             float mass = Math.Min(waiting.Mass, Math.Min(pool.InBudget, pool.Capacity - pool.Content.Mass));
             if (mass <= 0f) return;
             Fluid taken = port.Take(mass);
             pool.Content.Add(taken);
             pool.InBudget -= taken.Mass;
-            Find(port.Cell).Moved[port.Channel] += taken.Mass;
+            Find(port.Cell).Moved[channel] += taken.Mass;
         }
 
         /// <summary>The element in a channel, or 0.</summary>

@@ -44,6 +44,10 @@ float Total(Network net, int length, int element) => Enumerable.Range(0, length)
     var net = Line(2);
     var input = new Port(0, 0, true) { Pipe = new Fluid(Water, 100, 300) };
     for (int i = 0; i < 9; i++) net.Step(new List<IPort> { input });
+    Check("a full channel says so, an empty one does not", net.GetPool(0, 0).IsFull && !net.GetPool(0, 1).IsFull);
+    net.GiveBack(0, 0, new Fluid(Water, 3, 300));
+    Check("what a building gives back fits, also when full", Near(net.GetPool(0, 0).Content.Mass, 23));
+    net.GetPool(0, 0).Content.Take(3);
     Check("a full channel stops the input", Near(net.GetPool(0, 0).Content.Mass, 20) && Near(input.Pipe.Mass, 80));
     var other = new Port(1, 0, true) { Pipe = new Fluid(Oil, 10, 300) };
     net.Step(new List<IPort> { other, new Port(0, 0, false) });
@@ -188,6 +192,67 @@ float Total(Network net, int length, int element) => Enumerable.Range(0, length)
     Check("5000 random steps keep the mass", Math.Abs(Mass() + outside - mass) < 0.5);
     Check("5000 random steps keep the germs", Math.Abs(Germs() + outsideGerms - germs) < 50);
 }
+{
+    // A connector on a building: the building only looks after the step, and stops if its pipe is not empty.
+    var net = Line(3);
+    var producer = new Port(0, 0, true) { Pile = false, Room = 10 };
+    var consumer = new Port(2, 0, false) { Pile = false, Room = 10 };
+    bool alwaysEmpty = true; float used = 0;
+    for (int i = 0; i < 20; i++)
+    {
+        net.Step(new List<IPort> { producer, consumer });
+        alwaysEmpty &= producer.Pipe.IsEmpty;
+        used += consumer.Pipe.Take(10).Mass;
+        producer.Give(new Fluid(Water, 10, 300));
+    }
+    Check("a building at a connector always finds its output pipe empty", alwaysEmpty);
+    Check("a connector carries the full 10 kg/s", used >= 170);
+    // The producer is torn down, and a consumer is built in its place.
+    producer.Channel = Network.Closed;
+    float before = producer.Pipe.Mass;
+    net.Step(new List<IPort> { producer, consumer });
+    Check("a connector without a building does nothing", Near(producer.Pipe.Mass, before));
+    producer.Channel = 0; producer.IsInput = false; producer.Pipe = Fluid.Empty; consumer.IsInput = true;
+    consumer.Pipe = new Fluid(Water, 10, 300);
+    for (int i = 0; i < 3; i++) net.Step(new List<IPort> { producer, consumer });
+    Check("a connector turns with the building", producer.Pipe.Mass > 0 && consumer.Pipe.IsEmpty);
+}
+{
+    // One output that sends hydrogen and oxygen in turn, like the Master Electrolyzer.
+    const int Oxygen = 5, Hydrogen = 6;
+    var net = Line(4);
+    Port Sorter(int cell) => new Port(cell, Network.Sort, true) { Pile = false, Room = 10 };
+    var a = Sorter(0); var b = Sorter(1);
+    var ports = new List<IPort> { a, b, new Port(1, 0, true) };
+    bool blocked = false;
+    void Run(Port port, int first, int seconds)
+    {
+        for (int i = 0; i < seconds; i++)
+        {
+            port.Give(new Fluid(i % 2 == 0 ? first : Oxygen + Hydrogen - first, 1, 300));
+            net.Step(ports);
+            blocked |= !port.Pipe.IsEmpty;
+        }
+    }
+    Run(a, Oxygen, 10);
+    int red = net.Element(net.Find(3), 0), blue = net.Element(net.Find(3), 1), green = net.Element(net.Find(3), 2);
+    Check("sorting never blocks on two gases in one output", !blocked);
+    Check("sorting gives each gas its own channel", blue == Oxygen && green == Hydrogen);
+    Check("sorting keeps off the channel of another input", red == 0);
+    var drains = new List<IPort> { new Port(3, 1, false), new Port(3, 2, false) };
+    void Drain() { var all = ports.Concat(drains).ToList(); for (int i = 0; i < 5; i++) net.Step(all); }
+    Drain();
+    Check("the channels ran empty", net.GetPool(3, 1).Content.IsEmpty && net.GetPool(3, 2).Content.IsEmpty);
+    Run(a, Hydrogen, 2);
+    Check("an empty channel stays with its gas", net.Element(net.Find(3), 1) == Oxygen && net.Element(net.Find(3), 2) == Hydrogen);
+    Drain();
+    Run(b, Hydrogen, 2);
+    Check("a second sorter uses the same channels", net.Element(net.Find(3), 1) == Oxygen && net.Element(net.Find(3), 2) == Hydrogen);
+    b.Give(new Fluid(Water, 1, 300)); net.Step(ports);
+    Check("a third kind gets the last channel", net.Element(net.Find(3), 3) == Water && b.Pipe.IsEmpty);
+    b.Give(new Fluid(Oil, 1, 300)); net.Step(ports);
+    Check("without a free channel it waits and mixes nothing", Near(b.Pipe.Mass, 1) && Near(Total(net, 4, Oil), 0));
+}
 Console.WriteLine(failed == 0 ? "All tests passed" : failed + " failed");
 return failed;
 
@@ -199,8 +264,9 @@ class Port : IPort
     /// <summary>The pipe is emptied every second; otherwise Room is for all of it.</summary>
     public bool Pile = true;
     public int Cell { get; }
-    public int Channel { get; }
-    public bool IsInput { get; }
+    public int Channel { get; set; }
+    public bool IsInput { get; set; }
+    public int[] Sorted { get; } = new int[Network.Channels];
     public Port(int cell, int channel, bool input) { Cell = cell; Channel = channel; IsInput = input; }
     public Fluid Peek() => Pipe.Part(Offer);
     public Fluid Take(float mass) => Pipe.Take(mass);

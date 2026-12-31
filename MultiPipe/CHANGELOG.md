@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (2026-12-31)
+
+- Connector for liquid and gas: built directly on the input or output of a building, so it needs no ordinary pipe. It finds the direction by itself, also on the ports of buildings from other mods.
+- A connector delivers as much as the Multi-Pipe can move: up to 40 kg/s of liquid or 4 kg/s of gas.
+- Sort, a new choice on inputs and connectors: mixed contents, like the oxygen and hydrogen from one output, are split into a channel each.
+- Inputs and connectors say when their channel is full.
+- Cheaper pipes: 100 kg for a Multi-Pipe, 40 kg steel for a Large one (was refined metal) and 80 kg steel for a Huge one. All were 200 kg.
+
 ## 0.1.0 (2026-12-30)
 
 - First version: Multi-Pipe, input and output for liquids, four channels.

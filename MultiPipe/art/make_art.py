@@ -63,18 +63,25 @@ def pipe(p, sides, k=1.0, trim=SIZES[0][2], gas=False):
 
 
 def port(p, inward, channel, gas=False):
-    """Drawn around its middle. The frame has the colour of the channel; closed ports are grey with a bar across."""
-    closed = channel < 0
-    main, dark = (CLOSED, CLOSED_D) if closed else (LANES[channel], LANES_D[channel])
+    """Drawn around its middle. The frame has the colour of the channel; closed ports are grey with a bar across.
+    Channel 4 is sorting, with all four colours."""
+    closed, sort = channel < 0, channel == 4
+    main, dark = (CLOSED, CLOSED_D) if closed or sort else (LANES[channel], LANES_D[channel])
     if gas:
         p.circle(0, 0, 85, main, INK, 8)
-        p.tone('M-74 32 A81 81 0 0 0 74 32 Z', dark, .75)
+        if sort:
+            for (x, y, sweep), colour in zip(((-81, -81, 1), (81, -81, 0), (-81, 81, 0), (81, 81, 1)), LANES):
+                p.tone(f'M0 0 L{x} 0 A81 81 0 0 {sweep} 0 {y} Z', colour, 1)
+        if not sort: p.tone('M-74 32 A81 81 0 0 0 74 32 Z', dark, .75)
         p.scratch('M-52 -56 A76 76 0 0 1 14 -75 M28 -71 A76 76 0 0 1 38 -66', '#ffffff', 5)
         p.circle(0, 0, 63, '#c3cdca', INK, 6)
         p.tone('M-53 26 A59 59 0 0 0 53 26 Z', '#94a19f', .9)
     else:
         p.poly([(-84, -66), (-66, -84), (66, -84), (84, -66), (84, 66), (66, 84), (-66, 84), (-84, 66)], main, INK, 8)
-        p.tone('M-80 34 L80 34 L80 64 L64 80 L-64 80 L-80 64 Z', dark, .75)
+        if sort:
+            for (x, y), colour in zip(((-1, -1), (1, -1), (-1, 1), (1, 1)), LANES):
+                p.tone(f'M0 0 L{80 * x} 0 L{80 * x} {64 * y} L{64 * x} {80 * y} L0 {80 * y} Z', colour, 1)
+        else: p.tone('M-80 34 L80 34 L80 64 L64 80 L-64 80 L-80 64 Z', dark, .75)
         p.scratch('M-60 -76 L20 -76 M34 -76 L46 -76', '#ffffff', 5)
         p.rect(-59, -59, 118, 118, BODY, INK, 6, 12)
         p.tone('M-55 26 L55 26 L55 46 Q55 55 46 55 L-46 55 Q-55 55 -55 46 Z', SHADE, .9)
@@ -82,7 +89,9 @@ def port(p, inward, channel, gas=False):
     if not p.b: p.circle(0, 0, 40, 'none', dark, 5)
     # Input: down into the pipe. Output: up and out of it.
     d = [(-11, -30), (11, -30), (11, -2), (29, -2), (0, 31), (-29, -2), (-11, -2)]
-    if not inward: d = [(x, -y) for x, y in d]
+    # Connector: both ways, since it follows the building.
+    if inward is None: d = [(0, -34), (25, -8), (10, -8), (10, 8), (25, 8), (0, 34), (-25, 8), (-10, 8), (-10, -8), (-25, -8)]
+    elif not inward: d = [(x, -y) for x, y in d]
     p.poly(d, CLOSED if closed else CREAM, INK, 5)
     if closed: p.poly([(-41, 27), (27, -41), (41, -27), (-27, 41)], '#c8553d', INK, 5)
     if not gas:
@@ -103,13 +112,14 @@ def build_all():
                 k.anim(s or 'None', [('pipe', i, 0, -100)]); k.anim((s or 'None') + '_place', [('pipe_place', i, 0, -100)])
             k.anim('place', [('pipe_place', 0, 0, -100)]); k.anim('off', [('pipe', 0, 0, -100)]); k.anim('ui', [('ui', 0, 0, -100)])
             made.append(k)
-        for name, inward in (('input', True), ('output', False)):
+        for name, inward in (('input', True), ('output', False), ('connector', None)):
             k = Kanim(prefix + name)
-            k.symbol('body', 190, 190, *(art(port, inward, c, gas)() for c in range(-1, 4)))
+            k.symbol('body', 190, 190, *(art(port, inward, c, gas)() for c in range(-1, 5)))
             k.symbol('place', 190, 190, art(port, inward, 0, gas)(True))
-            k.symbol('ui', 250, 250, group(art(port, inward, 0 if inward else 1, gas)(), 0, 0, 1.3))
+            k.symbol('ui', 250, 250, group(art(port, inward, {True: 0, False: 1, None: 2}[inward], gas)(), 0, 0, 1.3))
             k.anim('off', [('body', 0, 0, -100)])
             for c in range(4): k.anim(f'channel{c}', [('body', c + 1, 0, -100)])
+            k.anim('sort', [('body', 5, 0, -100)])
             k.anim('place', [('place', 0, 0, -100)]); k.anim('ui', [('ui', 0, 0, -100)]); made.append(k)
     return made
 
@@ -129,7 +139,7 @@ def preview(made, target):
         for (c, r), size in cells.items():
             name = ''.join(s for s, d in (('L', (c - 1, r)), ('R', (c + 1, r)), ('U', (c, r - 1)), ('D', (c, r + 1))) if d in cells)
             show(prefix + size, name or 'None', c, r)
-        for c, (n, a) in enumerate((('input', 'channel0'), ('input', 'channel1'), ('output', 'channel2'), ('output', 'channel3'), ('input', 'off'))):
+        for c, (n, a) in enumerate((('input', 'channel0'), ('input', 'channel1'), ('output', 'channel2'), ('output', 'channel3'), ('connector', 'channel2'), ('connector', 'sort'))):
             show(prefix + n, a, c + 3 + (c > 2) * 1, top + 2.2)
         for i, n in enumerate(('pipe', 'large', 'huge')): show(prefix + n, 'ui', 13, top + i * 1.1); show(prefix + n, 'LRD_place', 14.6, top + i * 1.1)
     net('', 0); net('gas_', 4)
