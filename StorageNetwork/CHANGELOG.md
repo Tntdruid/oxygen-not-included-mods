@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 (2026-12-31)
+
+- Autocrafter: the list also shows what the machines on the network can make but you have never had, such as Pepper Bread. Before, the first one had to be ordered by hand.
+- Autocrafter: "Per Duplicant" multiplies the amount by the number of duplicants, so there is food for all of them, also when more arrive. Bionic ones are not counted for food.
+
 ## 0.9.0 (2026-12-31)
 
 - Storage Terminal: "Accept Deliveries" makes duplicants bring everything that lies loose, also bottles of liquid and gas, and the network puts it in the right drives. Off to begin with.

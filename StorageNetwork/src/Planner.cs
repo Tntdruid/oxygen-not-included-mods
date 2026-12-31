@@ -117,6 +117,20 @@ namespace StorageNetwork
 
         private float Coming(int kind) => coming.TryGetValue(kind, out float mass) ? mass : 0f;
 
+        /// <summary>How much to keep of an item: in whole pieces, and at least one. Nobody needs nothing.</summary>
+        /// <param name="unit">The weight of a piece.</param>
+        /// <param name="heads">How many it is for.</param>
+        public static float Goal(float target, float unit, int heads)
+        {
+            if (heads <= 0) return 0f;
+            float mass = target * heads;
+            return unit > 0f && unit != 1f ? Math.Max(1f, (float)Math.Floor(mass / unit + Epsilon)) * unit : mass;
+        }
+
+        /// <summary>Everything the machines can make, whether there has ever been any of it or not.</summary>
+        public static HashSet<int> Products(IEnumerable<ICrafter> crafters, Func<Craft, bool> known) => new HashSet<int>(
+            crafters.SelectMany(crafter => crafter.Crafts).Where(known).SelectMany(craft => craft.Gives.Keys.Where(kind => craft.Net(kind) > Epsilon)));
+
         private IEnumerable<(ICrafter crafter, Craft craft)> Makers(int kind)
         {
             foreach (ICrafter crafter in crafters)

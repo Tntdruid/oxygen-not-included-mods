@@ -150,6 +150,13 @@ namespace StorageNetwork
         public const string NoneKept = "Tick the items to keep ready here";
         public const string NoneCrafted = "Tick the items to keep in stock";
         public const string CraftTarget = "Keeps {0} in stock of each item";
+        public const string CraftTargetEach = "Keeps {0} in stock of each item per Duplicant, for {1}";
+        public const string CraftEaters = "Food for {0}, as Bionic Duplicants do not eat";
+        public const string PerDuplicant = "Per Duplicant";
+        public const string PerDuplicantTooltip = "Multiply the amount by the number of Duplicants on the planetoids of the network, so it follows when some arrive or leave.\n\nOf food, Bionic Duplicants are not counted. Use an Autocrafter of its own for food.";
+        public const string FixedAmount = "Fixed Amount";
+        public const string FixedAmountTooltip = "Keep the same amount in stock, however many Duplicants there are.";
+        public const string CraftEachTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKAUTOCRAFTER.EACHTITLE";
         public const string CraftMachines = "Machines on the network: {0}";
         public const string CraftHelp = "Build a network machine, or put a Storage Importer on another";
         public const string ProductsWait = "Stopped: no room in the drives for the products";
@@ -836,6 +843,8 @@ namespace StorageNetwork
         {
             base.ConfigureBuildingTemplate(go, prefab_tag);
             go.GetComponent<CopyBuildingSettings>().copyGroupTag = new Tag(ID);
+            // Otherwise an item that has never been made is unticked when the game is loaded.
+            go.GetComponent<TreeFilterable>().filterByStorageCategoriesOnSpawn = false;
         }
 
         protected override bool OnFloor => true;
@@ -960,6 +969,7 @@ namespace StorageNetwork
                 "Joins its Storage Network with those of all other Network Links on the same channel, also on other planetoids and in rockets. "
                 + "Both ends need power (480 W each). Without it they are separate networks again.");
             Strings.Add(ModStrings.CraftTitleKey, "Keep in Stock of Each Item");
+            Strings.Add(ModStrings.CraftEachTitleKey, "Keep of Each Item per Duplicant");
             Strings.Add(ModStrings.CraftTooltipKey, "When the network has less than this of a chosen item, more is ordered on the machines.");
             ModStrings.AddBuilding(AutocrafterConfig.ID, "Autocrafter",
                 "It read the cookbook. All of them.",
@@ -1079,6 +1089,42 @@ namespace StorageNetwork
         }
     }
 
+    /// <summary>The game lists what has been discovered. An Autocrafter also lists what its machines can make for the first time.</summary>
+    [HarmonyPatch(typeof(TreeFilterableSideScreen), "CreateCategories")]
+    public static class CraftableListPatch
+    {
+        private static readonly System.Reflection.MethodInfo AddRow = AccessTools.Method(typeof(TreeFilterableSideScreen), "AddRow");
+        /// <summary>Only while the list of an Autocrafter is being filled.</summary>
+        internal static Dictionary<Tag, List<Tag>> Extra;
+
+        public static void Prefix(GameObject ___target) =>
+            Extra = ___target != null && ___target.TryGetComponent(out Autocrafter crafter) ? crafter.Makes() : null;
+
+        public static void Postfix(TreeFilterableSideScreen __instance, Storage ___storage, Dictionary<Tag, TreeFilterableSideScreenRow> ___tagRowMap)
+        {
+            if (Extra == null || ___storage.storageFilters == null) return;
+            // Categories with nothing discovered yet.
+            foreach (Tag category in ___storage.storageFilters)
+                if (Extra.ContainsKey(category) && !___tagRowMap.ContainsKey(category)) AddRow.Invoke(__instance, new object[] { category });
+        }
+
+        public static void Finalizer() => Extra = null;
+    }
+
+    [HarmonyPatch(typeof(TreeFilterableSideScreenRow), nameof(TreeFilterableSideScreenRow.SetElement))]
+    public static class CraftableRowPatch
+    {
+        public static void Prefix(Tag mainElementTag, ref Dictionary<Tag, bool> filterMap)
+        {
+            if (CraftableListPatch.Extra == null || !CraftableListPatch.Extra.TryGetValue(mainElementTag, out List<Tag> made)) return;
+            var all = new Dictionary<Tag, bool>(filterMap);
+            // The row reads from the building which ones are ticked.
+            foreach (Tag tag in made)
+                if (!all.ContainsKey(tag)) all[tag] = false;
+            filterMap = all.OrderBy(item => item.Key.ProperNameStripLink()).ToDictionary(item => item.Key, item => item.Value);
+        }
+    }
+
     /// <summary>The game folds a category when its row is shown again, also during a search, which hides the items found.</summary>
     [HarmonyPatch(typeof(TreeFilterableSideScreenRow), "OnCmpEnable")]
     public static class KeepSearchOpenPatch
@@ -1126,10 +1172,11 @@ namespace StorageNetwork
                     return;
                 }
             var names = new List<string>();
+            if (___target.TryGetComponent(out Autocrafter crafter)) names.AddRange(crafter.Makes().Values.SelectMany(tags => tags).Select(tag => tag.ProperNameStripLink()));
             foreach (Tag category in ___tagRowMap.Keys)
                 foreach (Tag tag in DiscoveredResources.Instance.GetDiscoveredResourcesFromTag(category)) names.Add(tag.ProperNameStripLink());
             string text = string.Format(ModStrings.NothingFound, search);
-            List<string> closest = Network.Closest(search, names);
+            List<string> closest = Network.Closest(search, names.Distinct().ToList());
             if (closest.Count > 0) text += "\n" + string.Format(ModStrings.DidYouMean, string.Join(", ", closest));
             ___noDiscoveredTagsLabel.SetText(text);
             ___noDiscoveredTagsContainer.SetActive(true);
@@ -1144,6 +1191,14 @@ namespace StorageNetwork
     public static class SliderTitlePatch
     {
         private const string LabelName = "StorageNetworkSliderTitle";
+        private static LocText shown;
+        private static NetworkDevice owner;
+
+        /// <summary>A building got another title while its panel is open.</summary>
+        public static void Refresh(NetworkDevice device)
+        {
+            if (shown != null && owner == device) shown.text = Strings.Get(((ISingleSliderControl)device).SliderTitleKey);
+        }
 
         public static void Postfix(SingleSliderSideScreen __instance, GameObject new_target)
         {
@@ -1158,7 +1213,9 @@ namespace StorageNetwork
             }
             LocText label = found != null ? found.GetComponent<LocText>() : Create(set);
             label.gameObject.SetActive(true);
-            label.text = Strings.Get(((ISingleSliderControl)device).SliderTitleKey);
+            shown = label;
+            owner = device;
+            Refresh(device);
         }
 
         private static LocText Create(SliderSet set)

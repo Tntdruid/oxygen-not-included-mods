@@ -323,6 +323,13 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("and the chosen one is named when it runs out", Plan(fuels, Carbon, 30, out lacking, new Crafter(coal, wood)) == CraftState.Missing && lacking == Plant);
     var involved = new Planner(new List<ICrafter> { new Crafter(iron, steel, there), new Crafter(carbon) }, k => 0).Involved(new[] { Steel });
     Check("the recipes of the whole chain are known", involved.SetEquals(new object[] { "iron", "steel", "carbon" }));
+    Check("an amount per duplicant is for all of them", Planner.Goal(2, 1, 5) == 10 && Planner.Goal(2, 1, 6) == 12);
+    Check("and for nobody it is nothing", Planner.Goal(2, 1, 0) == 0 && Planner.Goal(2, 200, 0) == 0);
+    Check("heavy pieces are kept whole, and at least one", Planner.Goal(100, 200, 1) == 200 && Planner.Goal(100, 200, 5) == 400);
+    var shops = new List<ICrafter> { new Crafter(iron, steel), new Crafter(carbon) };
+    Check("everything the machines can make can be chosen, with nothing in stock", Planner.Products(shops, _ => true).SetEquals(new[] { Iron, Steel, Carbon }));
+    Check("but not from a recipe the game still hides", Planner.Products(shops, craft => craft != steel).SetEquals(new[] { Iron, Carbon }));
+    Check("and it is made without ever having been in stock", Plan(new() { [Iron] = 100, [Carbon] = 100 }, Steel, 10, out _, new Crafter(steel)) == CraftState.Making);
 }
 {
     var net = Line(6);

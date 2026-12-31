@@ -5,7 +5,7 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large ones 40 W, Huge ones 80 W, an External Storage 10 W) and 10 W per importer, exporter, terminal, sensor or machine. A Network Farm Tile takes 80 W more while it cools or heats, and a Network Deodorizer or Network Algae Terrarium 60 W while it works, a Network Liquid Sweeper 120 W and a Network Carbon Skimmer up to 240 W. A second one is a backup.
 - **Storage Cable**: built from metal ore or refined metal. Joins neighbouring cables by itself. Can share a cell with buildings, pipes and wires. A building is connected when a cable runs through one of its cells. In the Conveyor Overlay a port icon shows where: blue when connected, grey when not.
 - **Disk Drive**: 100 t. Duplicants and Auto-Sweepers can take items out of it, and deliver the items chosen in its filter. The network ignores that filter.
-- **Autocrafter**: keeps 1-10,000 kg in stock of each chosen item by filling the queues of the machines on the network, also for ingredients that have to be made first.
+- **Autocrafter**: keeps 1-10,000 kg in stock of each chosen item by filling the queues of the machines on the network, also for ingredients that have to be made first. "Per Duplicant" multiplies the amount by the number of duplicants.
 - **Network Smelter** (steel, 1600 W): makes the recipes of the Metal Refinery and the Kiln.
 - **Network Crusher** (480 W): makes the recipes of the Rock Crusher.
 - **Network Kitchen** (steel, 480 W): makes the recipes of the Microbe Musher, Electric Grill, Gas Range and Deep Fryer.
@@ -79,7 +79,8 @@ All are in Conveyance and need Solid Management (`SolidManagement`); all Large a
 - When two recipes make the same from the same ingredients, the one that gives more is used: ore goes to a smelter, and only to a crusher when no smelter has power.
 - Except in the network machines, liquids and gases in a recipe are left to the machine's own pipe, such as the water for a Microbe Musher. Of two recipes with different liquids, the one whose liquid is in the machine is used.
 - Food works too, but it rots in a Disk Drive as in an ordinary storage. Put a Storage Exporter on a refrigerator and choose the food in both: it is moved there and still counts as in stock. The same goes for other storages with an exporter.
-- Machines that need a duplicant still do. The list only shows items that have been discovered.
+- **Per Duplicant** counts the duplicants on every planetoid the network reaches, also in their rockets, and follows when some arrive or leave. Bionic ones are not counted for food. It is for all items of that Autocrafter, so give food one of its own.
+- Machines that need a duplicant still do. The list shows what you have had before and everything the machines on the network can make, also for the first time.
 - An item with a piece weight, such as a suit, is kept in whole pieces, and at least one.
 
 ## Development

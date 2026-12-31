@@ -66,30 +66,70 @@ namespace StorageNetwork
         private static readonly HashSet<object> Nothing = new HashSet<object>();
 
         [Serialize] private float target = 100f;
+        /// <summary>The target is for each duplicant.</summary>
+        [Serialize] private bool perDuplicant;
+        private int duplicants, eaters;
         private HashSet<object> involved = Nothing;
         private string report = "";
 
         protected override string Idle => report;
         protected override bool NeedsBuilding => false;
-        protected override string DescribeTarget() => string.Format(ModStrings.CraftTarget, GameUtil.GetFormattedMass(target));
+        protected override string DescribeTarget() => !perDuplicant ? string.Format(ModStrings.CraftTarget, GameUtil.GetFormattedMass(target))
+            : string.Format(ModStrings.CraftTargetEach, GameUtil.GetFormattedMass(target), duplicants)
+                + (eaters < duplicants ? "\n    " + string.Format(ModStrings.CraftEaters, eaters) : "");
 
         protected override void OnSpawn()
         {
             target = Mathf.Clamp(target, MinTarget, MaxTarget);
             Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+            Subscribe((int)GameHashes.RefreshUserMenu, OnMenu);
             base.OnSpawn();
+        }
+
+        private void OnMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            "action_switch_toggle", perDuplicant ? ModStrings.FixedAmount : ModStrings.PerDuplicant, () =>
+            {
+                perDuplicant = !perDuplicant;
+                Count();
+                SliderTitlePatch.Refresh(this);
+            }, Action.NumActions, null, null, null, perDuplicant ? ModStrings.FixedAmountTooltip : ModStrings.PerDuplicantTooltip));
+
+        /// <summary>Those on the planetoids the network reaches, also in their rockets. Bionic ones do not eat.</summary>
+        private void Count()
+        {
+            duplicants = eaters = 0;
+            if (!perDuplicant || Group == null) return;
+            var worlds = new HashSet<int>(Group.Ports.Cast<object>().Concat(Group.Drives).OfType<KMonoBehaviour>().Select(part => part.GetMyWorldId()));
+            foreach (MinionIdentity minion in Components.LiveMinionIdentities.Items)
+            {
+                WorldContainer world = minion.GetMyWorld();
+                if (world == null || !(worlds.Contains(world.id) || (world.IsModuleInterior && worlds.Contains(world.ParentWorldId)))) continue;
+                duplicants++;
+                if (minion.model != GameTags.Minions.Models.Bionic) eaters++;
+            }
+        }
+
+        private int For(Tag tag)
+        {
+            if (!perDuplicant) return 1;
+            GameObject prefab = Assets.TryGetPrefab(tag);
+            return prefab != null && prefab.TryGetComponent(out Edible _) ? eaters : duplicants;
         }
 
         private void OnCopySettings(object data)
         {
             var source = (data as GameObject)?.GetComponent<Autocrafter>();
-            if (source != null) target = source.target;
+            if (source == null) return;
+            target = source.target;
+            perDuplicant = source.perDuplicant;
+            Count();
         }
 
         public void Sim4000ms(float dt)
         {
             involved = Nothing;
             report = "";
+            Count();
             if (!Online || Accepted.Count == 0) return;
             Group group = Group;
             var names = new Dictionary<int, Tag>();
@@ -98,9 +138,7 @@ namespace StorageNetwork
             var lines = new List<string>();
             foreach (Tag tag in Accepted.OrderBy(t => t.ProperNameStripLink()))
             {
-                float unit = FetchChore.GetMassPerUnit(tag);
-                // Whole pieces, and at least one.
-                float wanted = unit > 0f && unit != 1f ? Mathf.Max(1f, Mathf.Floor(target / unit + Network.Epsilon)) * unit : target;
+                float wanted = Planner.Goal(target, FetchChore.GetMassPerUnit(tag), For(tag));
                 CraftState state = planner.Keep(tag.GetHash(), Machine.InStock(group, tag) + StorageExporter.OnShelves(group, tag), wanted, out int lacking);
                 if (state == CraftState.Stocked) continue;
                 lines.Add("    " + tag.ProperName() + ": " + (state == CraftState.Making ? ModStrings.CraftMaking
@@ -148,6 +186,26 @@ namespace StorageNetwork
             return machines.Values.ToList();
         }
 
+        /// <summary>What the machines can make, by the categories of the list. Recipes that the game still hides are left out.</summary>
+        public Dictionary<Tag, List<Tag>> Makes()
+        {
+            var made = new Dictionary<Tag, List<Tag>>();
+            if (Group == null) return made;
+            var names = new Dictionary<int, Tag>();
+            foreach (int kind in Planner.Products(Workshops(Group, names), craft => IsKnown((ComplexRecipe)craft.Source)))
+            {
+                GameObject prefab = Assets.TryGetPrefab(names[kind]);
+                if (prefab == null || prefab.HasTag(GameTags.DeprecatedContent)) continue;
+                Tag category = DiscoveredResources.GetCategoryForEntity(prefab.GetComponent<KPrefabID>());
+                if (!made.TryGetValue(category, out List<Tag> tags)) made[category] = tags = new List<Tag>();
+                tags.Add(names[kind]);
+            }
+            return made;
+        }
+
+        private static bool IsKnown(ComplexRecipe recipe) =>
+            !recipe.RequiresAllIngredientsDiscovered || recipe.ingredients.All(need => DiscoveredResources.Instance.IsDiscovered(need.material));
+
         /// <summary>The recipes that the Autocrafters of a network use on this machine.</summary>
         private static IEnumerable<ComplexRecipe> Recipes(Group group, int cell)
         {
@@ -165,7 +223,7 @@ namespace StorageNetwork
         public static HashSet<Tag> Products(Group group, int cell) =>
             new HashSet<Tag>(Recipes(group, cell).SelectMany(r => Machine.Solids(r.results)));
 
-        public string SliderTitleKey => ModStrings.CraftTitleKey;
+        public string SliderTitleKey => perDuplicant ? ModStrings.CraftEachTitleKey : ModStrings.CraftTitleKey;
         public string SliderUnits => STRINGS.UI.UNITSUFFIXES.MASS.KILOGRAM;
         public int SliderDecimalPlaces(int index) => 0;
         public float GetSliderMin(int index) => MinTarget;
