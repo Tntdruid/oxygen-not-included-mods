@@ -1,0 +1,36 @@
+[h1]Minimap[/h1]
+
+See the whole planetoid in a small window, and click it to move the camera. Made to cost as little as possible, also in large and late bases.
+
+[h2]How it works[/h2]
+[list]
+[*][b]Click or drag on the map[/b] to move the camera there.
+[*]The [b]white frame[/b] is what the camera sees, and the [b]yellow dots[/b] are your duplicants.
+[*]Drag the [b]title bar[/b] to move the window.
+[*]Use the [b]mouse wheel[/b] over the window to make it larger or smaller.
+[*]Press [b]-[/b] to fold it to the title bar, or [b]Shift+M[/b] to hide and show it.
+[/list]
+The window remembers its place and size.
+
+[h2]Colours[/h2]
+[list]
+[*]Buildings follow the build menu: yellow is power, light blue is oxygen, blue is plumbing, orange is ventilation, green is food and red is refining.
+[*]Tiles are grey, and blueprints are darker than finished buildings.
+[*]Geysers and other features are pink.
+[*]Ground, liquids and gases use the game's own colours for them. Unexplored areas are almost black.
+[/list]
+
+[h2]Easy on the frame rate[/h2]
+[list]
+[*]No second camera. The map is a picture with one pixel per cell, read directly from the game's data.
+[*]It is painted a little at a time, with a limit of about 0.25 ms per frame once the first picture is there.
+[*]Nothing is painted while the map is hidden.
+[/list]
+
+[h2]Good to know[/h2]
+[list]
+[*]With several planetoids, the map shows the one you are looking at.
+[*]Can be added to an existing save, and removed again at any time. It stores nothing in the save.
+[/list]
+
+Source code and older versions: [url=https://github.com/Tntdruid/oxygen-not-included-mods]GitHub[/url]

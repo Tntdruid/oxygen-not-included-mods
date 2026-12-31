@@ -1,6 +1,6 @@
 # Minimap (Oxygen Not Included)
 
-The whole planetoid in a small window, made to cost as little as possible.
+The whole planetoid in a small window, made to cost as little as possible. Get it on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3867429201), or from the releases here.
 
 - **Click or drag on the map**: moves the camera there.
 - **White frame**: what the camera sees. **Yellow dots**: duplicants.
