@@ -346,6 +346,25 @@ def slosh(p, step):
         if not p.b: p.circle(-12 + i * 12, round(y, 1), 3.5, '#d3efff', 'none', 0)
 
 
+# --- farm tile, 1 x 1: metal frame, soil on top, and vents below for the heat ---
+def farmtile(p, on):
+    p.rect(-97, -197, 194, 194, BODY, INK, 6, 8)
+    p.tone('M-93 -60 L93 -60 L93 -9 L-93 -9 Z', SHADE, .85)
+    p.poly([(-86, -192), (86, -192), (76, -134), (-76, -134)], '#5b4030'); p.tone('M-80 -188 L80 -188 L78 -174 L-78 -174 Z', '#7d5a41', .9)
+    for x, y in ((-52, -158), (-14, -148), (30, -160), (56, -148)): p.circle(x, y, 5, '#3e2b20', 'none', 0)
+    p.rect(-84, -122, 168, 14, BRASS, INK, 5, 4)
+    p.circle(0, -72, 27, DARK, INK, 6); p.circle(0, -72, 17, CYAN if on else LAMP_OFF, INK, 4)
+    p.path('M0 -62 L0 -76 M0 -72 C-12 -72 -12 -82 -11 -83 C-2 -83 0 -78 0 -72 M0 -68 C10 -68 12 -76 11 -78 C3 -78 0 -74 0 -68', 'none', INK, 4)
+    for x in (-76, 40): 
+        for y in (-88, -72, -56): p.path(f'M{x} {y} L{x + 36} {y}', 'none', INK, 6)
+    for x in (-60, -20, 20, 60): p.rect(x - 14, -28, 28, 14, DARK, INK, 4, 3)
+    for x, y in ((-86, -98), (86, -98)): p.rivet(x, y)
+
+def airflow(p, step):
+    """Lamps that run along the brass strip while it works."""
+    for i in range(6): p.circle(-65 + i * 26, 0, 5, '#3b454a' if step is None else CYAN if (i - step) % 3 == 0 else '#2f6f7c', INK, 3)
+
+
 # --- cable ---
 def cable(p, sides):
     ends = {'L': (-101, 0), 'R': (101, 0), 'U': (0, -101), 'D': (0, 101)}
@@ -516,6 +535,12 @@ def build_all():
     k.symbol('water', 70, 70, art(slosh, None)(), *(art(slosh, i)() for i in range(12)))
     k.anim('on', [('water', 1, *window), ('body', 1, 0, -100)])
     k.anim('working_loop', *([('water', 1 + i // 4, *window), ('body', 1, 0, -100)] for i in range(48))); made.append(k)
+
+    k = whole('storagenetwork_farmtile', 200, 200, (art(farmtile, 0), art(farmtile, 1)), lambda on: [('lamps', 0, 0, -115)],
+              lambda b: group(art(airflow, 0)(b), 0, -15))
+    k.symbol('lamps', 160, 20, art(airflow, None)(), *(art(airflow, i)() for i in range(3)))
+    k.anim('on', [('lamps', 0, 0, -115), ('body', 1, 0, -100)])
+    k.anim('working_loop', *([('lamps', 1 + i // 8, 0, -115), ('body', 1, 0, -100)] for i in range(24))); made.append(k)
 
     k = Kanim('storagenetwork_cable')
     sides = [''.join(s for i, s in enumerate('LRUD') if n >> i & 1) for n in range(16)]

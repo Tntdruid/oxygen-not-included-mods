@@ -115,7 +115,7 @@ namespace StorageNetwork
     {
         private static readonly AccessTools.FieldRef<ManualDeliveryKG, Storage> DeliveryStorage =
             AccessTools.FieldRefAccess<ManualDeliveryKG, Storage>("storage");
-        private static readonly AccessTools.FieldRef<ManualDeliveryKG, bool> UserPaused =
+        public static readonly AccessTools.FieldRef<ManualDeliveryKG, bool> UserPaused =
             AccessTools.FieldRefAccess<ManualDeliveryKG, bool>("userPaused");
         private static readonly System.Action<ComplexFabricator> CancelFetches =
             AccessTools.MethodDelegate<System.Action<ComplexFabricator>>(AccessTools.Method(typeof(ComplexFabricator), "CancelFetches"));
@@ -246,6 +246,13 @@ namespace StorageNetwork
             }
         }
 
+        /// <summary>Fills up one kind in a building's own storage.</summary>
+        public static void CollectNeed(Storage storage, Tag tag, float keep, List<IWish> wishes)
+        {
+            float mass = Mathf.Min(storage.RemainingCapacity(), Network.Refill(storage.GetMassAvailable(tag), keep, FetchChore.GetMassPerUnit(tag)));
+            if (mass > Network.Epsilon) wishes.Add(new Wish(storage, tag, mass, null, null, null));
+        }
+
         /// <summary>Which of the chosen items the drives hold.</summary>
         public static HashSet<Tag> Stocked(List<IDrive> drives, HashSet<Tag> accepted)
         {
@@ -263,7 +270,7 @@ namespace StorageNetwork
             float mass = 0f;
             foreach (IDrive drive in group.Drives) mass += ((Drive)drive).Storage.GetMassAvailable(tag);
             // What a machine holds is on its way to become something else.
-            foreach (IPort port in group.Ports) if (!(port is NetworkMachine)) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
+            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is FarmPort)) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
             return mass;
         }
 

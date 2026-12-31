@@ -39,6 +39,18 @@ namespace StorageNetwork
         public const string NoInput = "Must stand on the pipe input of a building";
         public const string BringsAsked = "Brings {0} (none chosen)";
         public const string Unfit = "The building cannot use: {0}";
+        public const string NoPlant = "Nothing planted";
+        public const string Feeds = "Brings {0}";
+        public const string NotInDrives = "Not in the drives: {0}";
+        public const string Cooling = "Cooling the plant";
+        public const string Heating = "Heating the plant";
+        public const string ClimateFine = "The plant has the right temperature";
+        public const string TooHotBehind = "Cannot cool: too hot on the other side of the tile";
+        public const string ClimateIsOff = "Climate control is off";
+        public const string ClimateOff = "Stop Climate Control";
+        public const string ClimateOffTooltip = "Leave the temperature of the plant alone. Saves up to 80 W on the Storage Controller.";
+        public const string ClimateOn = "Climate Control";
+        public const string ClimateOnTooltip = "Heat or cool the plant when it gets too cold or too hot to grow. The heat goes to the other side of the tile.";
         public const string Sweeps = "Sucks up the chosen liquids in reach";
         public const string SweepsDownTo = "Sucks up the chosen liquids in reach, but leaves {0} in each tile";
         public const string NoPuddles = "None of the chosen liquids in reach";
@@ -817,7 +829,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal or machine, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal or machine, 80 W per Network Farm Tile that cools or heats, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -895,6 +907,10 @@ namespace StorageNetwork
                 "It read the cookbook. All of them.",
                 "Keeps the chosen items in stock in a Storage Network by filling the queues of the machines, also for ingredients that have to be made first. "
                 + "The network's own machines take part by themselves, others when they have a Storage Importer for their products. A Storage Exporter without a filter brings the ingredients.");
+            ModStrings.AddBuilding(FarmTileNetworkConfig.ID, "Network Farm Tile",
+                "It asks the plant how it feels. The plant is flattered.",
+                "Grows one plant. Brings the water and fertilizer it needs from the drives of a Storage Network, and cools or heats the plant itself, up to 4 kDTU/s. "
+                + "The heat comes out on the other side of the tile, so that side needs room to get rid of it. Uses 80 W of the Storage Controller while it cools or heats.");
             ModStrings.AddBuilding(SmelterConfig.ID, "Network Smelter",
                 "Nobody has to stand next to it. Nobody wants to.",
                 "Makes the recipes of the Metal Refinery and the Kiln, without Duplicants and without coolant. Takes the ingredients from a Storage Network and puts the products back.");
@@ -937,7 +953,7 @@ namespace StorageNetwork
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
-                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID,
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID,
                 LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
@@ -1107,7 +1123,9 @@ namespace StorageNetwork
             Storage target = chore.destination;
             Group group = drive.Group;
             if (group == null || target == null) return;
-            if (target.TryGetComponent(out NetworkDevice device) ? device.Group == group
+            // Duplicants still bring the seed, and everything else when the network is down.
+            if (target.TryGetComponent(out FarmPort farm)) __result = !(farm.Group == group && group.Online && farm.Brings(pickup.KPrefabID));
+            else if (target.TryGetComponent(out NetworkDevice device) ? device.Group == group
                 : StorageExporter.Supplies(group, target, pickup.KPrefabID.PrefabTag)) __result = false;
         }
     }

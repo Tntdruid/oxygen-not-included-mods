@@ -317,6 +317,27 @@ namespace StorageNetwork
         }
 
         /// <summary>
+        /// Whether duplicants need not bring something: the network has it, or there is still enough. An errand that was
+        /// ordered before the network came first would otherwise wait forever.
+        /// </summary>
+        public static bool Provides(bool online, float inDrives, float stored, float keep) =>
+            online && (inDrives > Epsilon || stored >= keep / 2f);
+
+        /// <summary>
+        /// The heat to give (or take, below 0) this second to keep a cell inside the limits of a plant, at most
+        /// <paramref name="most"/>. It starts close to a limit and goes on until it is well inside, so it does not flicker.
+        /// </summary>
+        public static float Climate(float temperature, float low, float high, float perDegree, float most, bool running)
+        {
+            if (perDegree <= 0f || high <= low) return 0f;
+            float start = Math.Min(2f, (high - low) / 8f), stop = start * 2f;
+            float margin = running ? stop : start;
+            if (temperature > high - margin) return -Math.Min(most, (temperature - (high - stop)) * perDegree);
+            if (temperature < low + margin) return Math.Min(most, (low + stop - temperature) * perDegree);
+            return 0f;
+        }
+
+        /// <summary>
         /// Whether a tank that belongs to something else may get this kind: only what it has held before, so that nothing
         /// foreign ends up in its pipes. One that has never held anything takes what comes.
         /// </summary>

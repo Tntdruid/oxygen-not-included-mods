@@ -34,6 +34,22 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a second controller takes over", Near(to.Got, 50) && to.State == PortState.Working);
 }
 {
+    // A plant that grows between 22 and 37 degrees, in a cell where one degree takes 2 kDTU.
+    float Heat(double celsius, bool running = false, float perDegree = 2) => Network.Climate((float)celsius, 22, 37, perDegree, 4, running);
+    Check("a farm tile leaves a plant alone that is fine", Heat(30) == 0 && Heat(30, true) == 0);
+    Check("a farm tile cools a hot plant with its full power", Near(Heat(50), -4));
+    Check("a farm tile heats a cold plant with its full power", Near(Heat(10), 4));
+    Check("a farm tile never cools further than it means to", Near(Heat(36, perDegree: 0.1f), -(36 - 33.25) * 0.1));
+    Check("a farm tile starts near the limit and goes on until it is well inside", Heat(34) == 0 && Heat(34, true) < 0);
+    Check("a farm tile does nothing in a vacuum", Heat(50, perDegree: 0) == 0);
+    // 480 kg of Polluted Water stayed on order from duplicants although the network brought it.
+    Check("duplicants bring nothing to a plant that the network provides for", Network.Provides(true, 1900, 0, 160) && Network.Provides(true, 0, 160, 160));
+    Check("duplicants bring it when the network has none or is down", !Network.Provides(true, 0, 60, 160) && !Network.Provides(false, 1900, 160, 160));
+    double at = 45; bool on = false; int starts = 0;
+    for (int i = 0; i < 200; i++) { float q = Heat(at, on); if (q != 0 && !on) starts++; on = q != 0; at += q / 2 + 0.3; }
+    Check("a farm tile holds the plant below its limit in a warm room", at < 37 && at > 30);
+}
+{
     // Two kinds on the floor, 1 is Water and 2 is something else.
     float[] Suck((int, float)[] puddles, float leave = 0, Func<int, float> waiting = null) => Network.Sweep(puddles, leave, 5, 10, waiting ?? (_ => 0));
     float[] got = Suck(new[] { (1, 1000f), (1, 0.5f), (1, 2f) });

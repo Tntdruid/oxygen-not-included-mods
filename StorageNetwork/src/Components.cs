@@ -180,7 +180,7 @@ namespace StorageNetwork
         {
             Group group = Group;
             float watts = BaseWatts;
-            if (group != null) watts += group.Drives.Sum(drive => ((Drive)drive).watts) + group.Ports.Count * PortWatts;
+            if (group != null) watts += group.Drives.Sum(drive => ((Drive)drive).watts) + group.Ports.Count * PortWatts + group.Ports.OfType<FarmPort>().Sum(farm => farm.Watts);
             consumer.BaseWattageRating = watts;
             operational.SetActive(Powered);
             if (shown != Powered)

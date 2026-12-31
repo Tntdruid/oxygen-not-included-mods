@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 (2026-12-31)
+
+- Network Farm Tile: brings the plant its water and fertilizer from the drives, and cools or heats the plant itself so that it keeps growing. The heat comes out on the other side of the tile. 80 W on the Storage Controller while it works.
+
 ## 0.5.0 (2026-12-31)
 
 - Network Liquid Sweeper: sucks up the chosen liquids from the floor up to 4 tiles away, 5 kg/s, straight into the Liquid Drives. No pump, no pipes, no mopping. "Leave in Each Tile" keeps some of it.
