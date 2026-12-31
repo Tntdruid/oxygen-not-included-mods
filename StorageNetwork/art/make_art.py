@@ -322,6 +322,30 @@ def port(p, inward, on, fluid=None, direct=False):
     for x, y in ((-49, -149), (49, -150), (-49, -52)) + (() if fluid else ((49, -53),)): p.rivet(x, y)
 
 
+# --- liquid sweeper, 1 x 1: a pump on an arm with a hose ---
+def sweeper(p, on):
+    if not p.b: p.path('M-46 -128 C-92 -150 -94 -52 -52 -34', 'none', INK, 24)
+    p.path('M-46 -128 C-92 -150 -94 -52 -52 -34', 'none', CYAN_D if on else '#59666a', 11)
+    p.poly([(-78, -36), (-28, -36), (-18, -5), (-88, -5)], BRASS); p.tone('M-84 -15 L-22 -15 L-20 -9 L-86 -9 Z', DARK, .5)
+    p.poly([(-54, -182), (-42, -194), (72, -195), (86, -182), (85, -66), (73, -54), (-41, -53), (-54, -66)], BODY)
+    p.tone('M-50 -180 L-40 -190 L70 -191 L81 -180 L66 -174 L-36 -173 Z', LIGHT, .9); p.tone('M-50 -78 L81 -79 L81 -68 L71 -58 L-39 -57 L-50 -68 Z', SHADE, .9)
+    p.rect(-4, -54, 42, 26, SHADE); p.rect(-14, -28, 62, 24, DARK)
+    p.circle(17, -124, 47, BRASS, INK, 6); p.circle(17, -124, 36, GLASS, INK, 5)
+    p.circle(72, -70, 7, GREEN if on else LAMP_OFF, INK, 4)
+    for x, y in ((-40, -180), (71, -181), (-40, -68)): p.rivet(x, y)
+
+def slosh(p, step):
+    """The water in the window: none, or a wave in one of twelve places."""
+    if step is None: return p.circle(0, 0, 30, '#2f3a3f', INK, 3)
+    p.circle(0, 0, 30, '#1d5866', INK, 3)
+    a = step / 12 * 2 * math.pi; tilt = 9 * math.sin(a)
+    x0, x1 = -28, 28
+    p.path(f'M{x0} {tilt:.1f} Q0 {-tilt * .8 - 4:.1f} {x1} {-tilt:.1f} A28.5 28.5 0 0 1 {x0} {tilt:.1f} Z', WATER, INK, 3)
+    for i in range(3):
+        y = 20 - ((step + i * 4) % 12) * 1.7
+        if not p.b: p.circle(-12 + i * 12, round(y, 1), 3.5, '#d3efff', 'none', 0)
+
+
 # --- cable ---
 def cable(p, sides):
     ends = {'L': (-101, 0), 'R': (101, 0), 'U': (0, -101), 'D': (0, 101)}
@@ -486,6 +510,13 @@ def build_all():
             k = whole(f'storagenetwork_{name}_direct_{fluid}', 200, 200, (art(port, inward, 0, fluid, True), art(port, inward, 1, fluid, True)), lambda on: [], lambda b: '')
             k.anim('on', [('body', 1, 0, -100)]); made.append(k)
 
+    window = (17, -124)
+    k = whole('storagenetwork_sweeper_liquid', 200, 200, (art(sweeper, 0), art(sweeper, 1)), lambda on: [('water', 0, *window)],
+              lambda b: group(art(slosh, 2)(b), 17, -24))
+    k.symbol('water', 70, 70, art(slosh, None)(), *(art(slosh, i)() for i in range(12)))
+    k.anim('on', [('water', 1, *window), ('body', 1, 0, -100)])
+    k.anim('working_loop', *([('water', 1 + i // 4, *window), ('body', 1, 0, -100)] for i in range(48))); made.append(k)
+
     k = Kanim('storagenetwork_cable')
     sides = [''.join(s for i, s in enumerate('LRUD') if n >> i & 1) for n in range(16)]
     k.symbol('cable', 202, 202, *(art(cable, s)() for s in sides)); k.symbol('cable_place', 202, 202, *(art(cable, s)(True) for s in sides))
@@ -524,6 +555,7 @@ def preview(made, target):
     for i, n in enumerate(MACHINES):
         show(n, 'working_loop', 240 + i * 440, 2800, 13); show(n, 'off', 240 + i * 440, 3260); show(n, 'ui', 1950, 2520 + i * 200)
     for i, n in enumerate(('exporter_direct_liquid', 'exporter_direct_gas')): show(n, 'on', 900 + i * 200, 2240)
+    show('sweeper_liquid', 'working_loop', 1700, 2240, 13); show('sweeper_liquid', 'off', 1900, 2240); show('sweeper_liquid', 'ui', 2080, 2240)
     show('external', 'on', 1300, 2240); show('external', 'off', 1500, 2240)
     show('smelter', 'place', 1950, 3500)
     render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1660" viewBox="0 0 2200 3320">{"".join(out)}</svg>', 1100, 1660, target)

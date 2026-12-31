@@ -349,7 +349,7 @@ namespace StorageNetwork
         public List<IWish> Wishes()
         {
             var wishes = new List<IWish>();
-            if (Accepted.Count > 0) Machine.CollectRefills(Storage, Accepted, keep, Group.DrivesFor(Form), wishes);
+            if (Accepted.Count > 0) Machine.CollectRefills(Storage, Accepted, keep, Group.Drives, wishes);
             return wishes;
         }
 

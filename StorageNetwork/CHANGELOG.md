@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-31)
+
+- Network Liquid Sweeper: sucks up the chosen liquids from the floor up to 4 tiles away, 5 kg/s, straight into the Liquid Drives. No pump, no pipes, no mopping. "Leave in Each Tile" keeps some of it.
+- Storage Terminal: the list also shows and searches the liquids and gases in the network. Tick one, and the terminal keeps bottles of it ready for Duplicants.
+
 ## 0.4.0 (2026-12-31)
 
 - External Storage: built on a storage building, refrigerator or reservoir, it lets the network use the building as a drive. Old storage does not have to be emptied or torn down.

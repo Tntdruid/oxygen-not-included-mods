@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Database;
 using HarmonyLib;
 using KMod;
@@ -38,6 +39,12 @@ namespace StorageNetwork
         public const string NoInput = "Must stand on the pipe input of a building";
         public const string BringsAsked = "Brings {0} (none chosen)";
         public const string Unfit = "The building cannot use: {0}";
+        public const string Sweeps = "Sucks up the chosen liquids in reach";
+        public const string SweepsDownTo = "Sucks up the chosen liquids in reach, but leaves {0} in each tile";
+        public const string NoPuddles = "None of the chosen liquids in reach";
+        public const string SweeperOff = "Stopped: no power or switched off";
+        public const string LeaveTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSWEEPER.TITLE";
+        public const string LeaveTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSWEEPER.TOOLTIP";
         public const string PipeEmpty = "Nothing in the pipe";
         public const string PipeFull = "Ready";
         public static string NoDriveFor(Form form) =>
@@ -649,6 +656,9 @@ namespace StorageNetwork
             foreach (Tag tag in STORAGEFILTERS.FOOD) if (!list.Contains(tag)) list.Add(tag);
             return list;
         }
+
+        /// <summary>A terminal also hands out bottles of the liquids and gases in the network.</summary>
+        public static readonly List<Tag> WithFluids = new List<Tag>(Filters.Concat(STORAGEFILTERS.LIQUIDS).Concat(STORAGEFILTERS.GASES));
     }
 
     public abstract class PortConfig : IBuildingConfig
@@ -723,6 +733,9 @@ namespace StorageNetwork
             base.ConfigureBuildingTemplate(go, prefab_tag);
             var storage = go.GetComponent<Storage>();
             storage.capacityKg = 20000f;
+            storage.storageFilters = Items.WithFluids;
+            // Otherwise bottles of Polluted Water and the like give off gas in here.
+            storage.SetDefaultStoredItemModifiers(Storage.StandardSealedStorage);
             storage.allowItemRemoval = true;
             storage.showCapacityStatusItem = true;
             go.GetComponent<CopyBuildingSettings>().copyGroupTag = new Tag(ID);
@@ -837,6 +850,12 @@ namespace StorageNetwork
             ModStrings.AddBuilding(LiquidImporterConfig.ID, "Liquid Importer",
                 "Down the drain, up in the inventory.",
                 "Empties a liquid pipe into the Liquid Drives of a Storage Network.");
+            Strings.Add(ModStrings.LeaveTitleKey, "Leave in Each Tile");
+            Strings.Add(ModStrings.LeaveTooltipKey, "The sweeper takes only what is above this amount in a tile. 0 sucks the floor dry.");
+            ModStrings.AddBuilding(LiquidSweeperConfig.ID, "Network Liquid Sweeper",
+                "It has never met a puddle it did not like.",
+                "Sucks up the chosen liquids from the floor up to 4 tiles away, 5 kg/s, straight into the Liquid Drives of a Storage Network. No pump, no pipes, no mopping. "
+                + "Does not reach through walls and floors.");
             ModStrings.AddBuilding(DirectLiquidImporterConfig.ID, "Direct Liquid Importer",
                 "Cuts out the middle pipe.",
                 "Built right on the liquid output of a building, such as a Liquid Reservoir. Empties it into the Liquid Drives of a Storage Network without a pipe. Can take only the chosen liquids out of a reservoir with several.");
@@ -862,7 +881,7 @@ namespace StorageNetwork
             Strings.Add(ModStrings.KeepTooltipKey, "The terminal keeps this much of every chosen item ready for Duplicants.");
             ModStrings.AddBuilding(TerminalConfig.ID, "Storage Terminal",
                 "Ask, and it shall be dispensed.",
-                "Pick-up point for a Storage Network. Its list shows and searches everything in the network. Keeps the chosen items "
+                "Pick-up point for a Storage Network. Its list shows and searches everything in the network, also liquids and gases, which come in bottles. Keeps the chosen items "
                 + "ready for Duplicants and Auto-Sweepers, and sends back what is no longer chosen.");
             Strings.Add(ModStrings.LinkTitleKey, "Channel");
             Strings.Add(ModStrings.LinkTooltipKey, "All powered Network Links on the same channel make one network, also between planetoids.");
@@ -919,7 +938,7 @@ namespace StorageNetwork
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
                 SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID,
-                LiquidDriveConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
+                LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
             techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,

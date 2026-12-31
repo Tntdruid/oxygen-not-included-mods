@@ -34,6 +34,18 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a second controller takes over", Near(to.Got, 50) && to.State == PortState.Working);
 }
 {
+    // Two kinds on the floor, 1 is Water and 2 is something else.
+    float[] Suck((int, float)[] puddles, float leave = 0, Func<int, float> waiting = null) => Network.Sweep(puddles, leave, 5, 10, waiting ?? (_ => 0));
+    float[] got = Suck(new[] { (1, 1000f), (1, 0.5f), (1, 2f) });
+    Check("a sweeper takes the small puddles whole and the rest from the pool", Near(got[1], 0.5) && Near(got[2], 2) && Near(got[0], 2.5));
+    got = Suck(new[] { (1, 100f), (1, 102f), (1, 40f) }, leave: 100);
+    Check("a sweeper leaves the chosen amount in each tile", Near(got[0], 0) && Near(got[1], 2) && Near(got[2], 0));
+    Check("a sweeper stops when its buffer is full", Suck(new[] { (1, 100f) }, waiting: _ => 10).Sum() == 0);
+    got = Suck(new[] { (1, 1f), (2, 100f) }, waiting: kind => kind == 1 ? 5 : 0);
+    Check("a liquid the drives have no room for does not hold up another", Near(got[0], 0) && Near(got[1], 5));
+    Check("a dry floor gives nothing", Suck(new (int, float)[0]).Length == 0);
+}
+{
     // Three bases without a common cable: 0-2, 10-12 and 20-22.
     var net = new Network(cell => new[] { cell - 1, cell + 1 });
     foreach (int start in new[] { 0, 10, 20 }) for (int i = 0; i < 3; i++) net.AddCable(start + i);

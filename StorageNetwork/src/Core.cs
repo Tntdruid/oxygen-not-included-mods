@@ -295,6 +295,28 @@ namespace StorageNetwork
         public static float Share(float flow, int kinds, float waiting) => Math.Max(0f, flow / Math.Max(1, kinds) - waiting);
 
         /// <summary>
+        /// How much to suck out of each puddle this second. The smallest go first, so that a floor is soon dry. Several kinds
+        /// share the buffer, and one the drives have no room for does not hold up the others.
+        /// </summary>
+        public static float[] Sweep(IReadOnlyList<(int kind, float mass)> puddles, float leave, float budget, float buffer, Func<int, float> waiting)
+        {
+            var amounts = new float[puddles.Count];
+            List<int> order = Enumerable.Range(0, puddles.Count).Where(i => puddles[i].mass > leave).OrderBy(i => puddles[i].mass).ToList();
+            List<int> kinds = order.Select(i => puddles[i].kind).Distinct().ToList();
+            Dictionary<int, float> room = kinds.ToDictionary(kind => kind, kind => Share(buffer, kinds.Count, waiting(kind)));
+            foreach (int i in order)
+            {
+                int kind = puddles[i].kind;
+                float amount = Math.Min(puddles[i].mass - leave, Math.Min(budget, room[kind]));
+                if (amount <= 0f) continue;
+                amounts[i] = amount;
+                budget -= amount;
+                room[kind] -= amount;
+            }
+            return amounts;
+        }
+
+        /// <summary>
         /// Whether a tank that belongs to something else may get this kind: only what it has held before, so that nothing
         /// foreign ends up in its pipes. One that has never held anything takes what comes.
         /// </summary>
