@@ -10,6 +10,7 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Network Crusher** (480 W): makes the recipes of the Rock Crusher.
 - **Network Kitchen** (steel, 480 W): makes the recipes of the Microbe Musher, Electric Grill, Gas Range and Deep Fryer.
 - **Network Water Purifier** (240 W): turns Polluted Water into Water, 10 kg/s, with 2 kg/s of sand or another filter material. Leaves 0.4 kg/s of Polluted Dirt.
+- **Network Oil Well** (240 W): built on an Oil Reservoir, for the price of the game's Oil Well. Turns 1 kg/s of Water into 3.33 kg/s of Crude Oil and 33 g/s of Natural Gas, straight into the drives. No pressure to release.
 - **Network Link** (steel and plastic): joins its network with those of all other Network Links on the same channel (1-10), also on other planetoids and in rockets. 480 W each.
 - **Large Disk Drive** (steel) and **Huge Disk Drive** (steel and plastic): 400 t and 1600 t. Otherwise like the Disk Drive.
 - **Storage Terminal**: pick-up point for duplicants. Its list shows and searches everything in the network. Keeps 1-1000 kg ready of each chosen item (20 t in all) and sends back what is no longer chosen.
@@ -18,7 +19,7 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Liquid Drive** (25 t) and **Gas Drive** (5 t): hold any mix of liquids or gases, or only the ones chosen in their list, and keep their temperature. Contents of the same kind are mixed.
 - **Large** and **Huge Liquid Drive** (100 t and 400 t), **Large** and **Huge Gas Drive** (20 t and 80 t): cost and use the same as the Disk Drives of those sizes.
 - **Liquid Importer** and **Gas Importer**: empty a pipe into the drives. They take everything that comes.
-- **Direct Liquid Importer** and **Direct Gas Importer**: built right on the pipe output of a building, for example a reservoir, also one from another mod. Empty it into the drives without a pipe, at the speed of one, or five times as fast from a reservoir (50 kg/s of liquid, 5 kg/s of gas). The cable must run through the same cell. A pipe there must be removed first. In a reservoir with several kinds they can take only the ones chosen in their list and leave the rest; the list shows what the reservoir holds. Without a choice they take everything that comes.
+- **Direct Liquid Importer** and **Direct Gas Importer**: built right on the pipe output of a building, for example a reservoir, also one from another mod. Empty it into the drives without a pipe, at the speed of one, or five times as fast from a reservoir (50 kg/s of liquid, 5 kg/s of gas). The cable must run through the same cell. Built over a pipe, it replaces the piece in its cell and cuts it off from the pipes around it. In a reservoir with several kinds they can take only the ones chosen in their list and leave the rest; the list shows what the reservoir holds. Without a choice they take everything that comes.
 - **Direct Liquid Exporter** and **Direct Gas Exporter**: the same on the pipe input of a building, such as an Electrolyzer. Fill it from the drives without a pipe. Without a choice they bring what the building asks for, if that is one liquid or gas; otherwise choose in the list. Several choices take turns. What would damage the building is not sent. As on all buildings here with a list, the choice can be made on the blueprint.
 - **Liquid Exporter** and **Gas Exporter**: fill a pipe with what is chosen in their list. Several choices share the pipe. "Keep in Network" lets out only what is above that amount: with a vent on the pipe it gets rid of surplus oxygen, for example.
 
@@ -47,7 +48,7 @@ All are in Conveyance and need Solid Management (`SolidManagement`); all Large a
 - They need power and a cable, but no duplicants, pipes, coolant, gas, importers or exporters. Solids come from the Disk Drives, and liquids from the Liquid Drives; the products go back the same way.
 - Queue recipes on the machine as usual, or let an Autocrafter do it. The recipe list counts what is in the drives.
 - Recipes that other mods add to the same machines of the game are there too.
-- The Water Purifier starts by itself with an endless queue. Set the queue of its recipe to a number, or switch it off, to keep some Polluted Water.
+- The Water Purifier and the Oil Well start by themselves with an endless queue. Set the queue of the recipe to a number, or switch the machine off, to keep some of the water.
 - Take a recipe out of the queue, and its ingredients go back to the network.
 - A machine stops when more than 500 kg of products wait for room in the drives.
 - The Smelter gives off its heat itself (32 kDTU/s), since it has no coolant. Food from the Kitchen has no germs.

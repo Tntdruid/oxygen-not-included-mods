@@ -339,4 +339,62 @@ namespace StorageNetwork
             };
         }
     }
+
+    /// <summary>
+    /// Stands on an oil reservoir like the game's own oil well, with its price, size, picture and amounts. The gas goes to
+    /// the network too, so no pressure builds up for duplicants to release.
+    /// </summary>
+    public class OilWellNetworkConfig : MachineConfig
+    {
+        public const string ID = "StorageNetworkOilWell";
+        private const float Seconds = 10f;
+
+        public override BuildingDef CreateBuildingDef()
+        {
+            BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, 4, 4, "geyser_oil_cap_kanim", 100, 120f,
+                BUILDINGS.CONSTRUCTION_MASS_KG.TIER3, MATERIALS.REFINED_METALS, 1600f, BuildLocationRule.BuildingAttachPoint,
+                BUILDINGS.DECOR.NONE, NOISE_POLLUTION.NOISY.TIER2);
+            BuildingTemplates.CreateElectricalBuildingDef(def);
+            def.AttachmentSlotTag = GameTags.OilWell;
+            def.ObjectLayer = ObjectLayer.AttachableBuilding;
+            def.SceneLayer = Grid.SceneLayer.BuildingFront;
+            def.EnergyConsumptionWhenActive = 240f;
+            def.SelfHeatKilowattsWhenActive = 2f;
+            def.PowerInputOffset = new CellOffset(1, 1);
+            def.OverheatTemperature = 2273.15f;
+            def.LogicInputPorts = LogicOperationalController.CreateSingleInputPortList(new CellOffset(0, 0));
+            def.Floodable = false;
+            def.ViewMode = OverlayModes.SolidConveyor.ID;
+            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SolidConveyorIDs, ID);
+            return def;
+        }
+
+        protected override float Heated => 363.15f;
+
+        protected override void Configure(NetworkFabricator machine)
+        {
+            machine.startsByItself = true;
+            machine.GetComponent<NetworkMachine>().form = Form.Liquid;
+            var needs = new[] { new ComplexRecipe.RecipeElement(SimHashes.Water.CreateTag(), 1f * Seconds) };
+            var gives = new[]
+            {
+                new ComplexRecipe.RecipeElement(SimHashes.CrudeOil.CreateTag(), 10f / 3f * Seconds, ComplexRecipe.RecipeElement.TemperatureOperation.Heated, storeElement: true),
+                new ComplexRecipe.RecipeElement(SimHashes.Methane.CreateTag(), 1f / 30f * Seconds, ComplexRecipe.RecipeElement.TemperatureOperation.Heated, storeElement: true)
+            };
+            new ComplexRecipe(ComplexRecipeManager.MakeRecipeID(ID, needs, gives), needs, gives)
+            {
+                time = Seconds,
+                description = ModStrings.OilRecipe,
+                nameDisplay = ComplexRecipe.RecipeNameDisplay.IngredientToResult,
+                fabricators = new List<Tag> { ID }
+            };
+        }
+
+        public override void DoPostConfigureComplete(GameObject go)
+        {
+            base.DoPostConfigureComplete(go);
+            // The place of the pressure gauge, which this one does not have.
+            go.GetComponent<KPrefabID>().prefabSpawnFn += well => well.GetComponent<KBatchedAnimController>().SetSymbolVisiblity("meter_target", false);
+        }
+    }
 }

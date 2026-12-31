@@ -725,6 +725,31 @@ namespace StorageNetwork
     {
         /// <summary>An ordinary pipe warns here when it leads nowhere, but this one leads to the network.</summary>
         protected override void OnConduitFlowRebuilt(object data) { }
+
+        protected override void OnPrefabInit()
+        {
+            base.OnPrefabInit();
+            // The pipe it may have replaced is only gone a moment later.
+            Subscribe((int)GameHashes.NewConstruction, data => GameScheduler.Instance.ScheduleNextGameTick("StorageNetworkCutPipe", unused => CutPipes()));
+        }
+
+        /// <summary>The neighbours of a replaced pipe still lead here, and what belongs to the building would flow into them.</summary>
+        private void CutPipes()
+        {
+            if (this == null || !TryGetComponent(out KAnimGraphTileVisualizer own)) return;
+            own.UpdateConnections(0);
+            Cut(own.GetNeighbour(Direction.Up), UtilityConnections.Down);
+            Cut(own.GetNeighbour(Direction.Down), UtilityConnections.Up);
+            Cut(own.GetNeighbour(Direction.Left), UtilityConnections.Right);
+            Cut(own.GetNeighbour(Direction.Right), UtilityConnections.Left);
+        }
+
+        private static void Cut(KAnimGraphTileVisualizer pipe, UtilityConnections here)
+        {
+            if (pipe == null || (pipe.Connections & here) == 0) return;
+            pipe.UpdateConnections(pipe.Connections & ~here);
+            pipe.Refresh();
+        }
     }
 
     /// <summary>
@@ -918,8 +943,19 @@ namespace StorageNetwork
             {
                 GameObject go = Grid.Objects[Cell, (int)(form == Form.Liquid ? ObjectLayer.LiquidConduitConnection : ObjectLayer.GasConduitConnection)];
                 if (go == null || !go.TryGetComponent(out BuildingComplete building)) return null;
-                return building.Def.OutputConduitType == Pipe && building.GetUtilityOutputCell() == Cell ? null : building;
+                return IsOutput(building) ? null : building;
             }
+        }
+
+        private bool IsOutput(BuildingComplete building)
+        {
+            if (building.Def.OutputConduitType == Pipe && building.GetUtilityOutputCell() == Cell) return true;
+            int origin = building.NaturalBuildingCell();
+            foreach (ISecondaryOutput extra in building.GetComponents<ISecondaryOutput>())
+                if (extra.HasSecondaryConduitType(Pipe) && Grid.OffsetCell(origin, extra.GetSecondaryConduitOffset(Pipe)) == Cell) return true;
+            // Other mods can give a building ports of their own kind, which only the pipe network knows.
+            return Conduit.GetNetworkManager(Pipe).GetNetworkForCell(Cell) is FlowUtilityNetwork network
+                && network.sources.Any(item => item.Cell == Cell && item.GameObject == building.gameObject);
         }
 
         /// <summary>What the building asks for at this input, or "any".</summary>

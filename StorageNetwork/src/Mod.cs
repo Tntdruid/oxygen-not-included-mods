@@ -75,6 +75,7 @@ namespace StorageNetwork
         public const string CraftHelp = "Build a network machine, or put a Storage Importer on another";
         public const string ProductsWait = "Stopped: no room in the drives for the products";
         public const string PurifyRecipe = "Filters Polluted Water into Water. Leaves some Polluted Dirt.";
+        public const string OilRecipe = "Pumps Water into the reservoir, which gives Crude Oil and some Natural Gas.";
         public const string CraftDone = "Everything is in stock";
         public const string CraftMaking = "making";
         public const string CraftNoMachine = "no machine";
@@ -472,6 +473,9 @@ namespace StorageNetwork
             // In the place of a pipe, so it can share a cell with the building and its port.
             def.ObjectLayer = form == Form.Liquid ? ObjectLayer.LiquidConduit : ObjectLayer.GasConduit;
             def.TileLayer = form == Form.Liquid ? ObjectLayer.LiquidConduitTile : ObjectLayer.GasConduitTile;
+            // Built over a pipe it takes its place, also over a loose piece that is hidden behind the icon of the port.
+            def.ReplacementLayer = form == Form.Liquid ? ObjectLayer.ReplacementLiquidConduit : ObjectLayer.ReplacementGasConduit;
+            def.ReplacementTags = new List<Tag> { GameTags.Pipes };
             def.SceneLayer = Grid.SceneLayer.BuildingFront;
             // As an insulated pipe.
             def.ThermalConductivity = 1f / 32f;
@@ -542,6 +546,35 @@ namespace StorageNetwork
         public const string ID = "StorageNetworkDirectGasExporter";
         public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_exporter_direct_gas_kanim", Form.Gas);
         public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, prefab_tag, Form.Gas);
+    }
+
+    /// <summary>
+    /// The text at the mouse only asks whether the cell is free. Over a pipe a direct importer or exporter takes its place,
+    /// so there it must not say that the space is occupied.
+    /// </summary>
+    [HarmonyPatch(typeof(BuildToolHoverTextCard), nameof(BuildToolHoverTextCard.UpdateHoverElements))]
+    public static class ReplaceTextPatch
+    {
+        internal static bool Writing;
+
+        public static void Prefix() => Writing = true;
+        public static void Finalizer() => Writing = false;
+    }
+
+    [HarmonyPatch(typeof(BuildingDef), nameof(BuildingDef.IsValidPlaceLocation),
+        new[] { typeof(GameObject), typeof(int), typeof(Orientation), typeof(bool), typeof(string), typeof(bool) },
+        new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out, ArgumentType.Normal })]
+    public static class ReplacePlacePatch
+    {
+        public static void Postfix(BuildingDef __instance, GameObject source_go, int cell, Orientation orientation, bool replace_tile, ref bool __result)
+        {
+            if (__result || replace_tile || !ReplaceTextPatch.Writing || !Grid.IsValidBuildingCell(cell)) return;
+            if (!__instance.BuildingComplete.TryGetComponent(out ImporterConduit _) || __instance.IsReplacementLayerOccupied(cell)) return;
+            // The same conditions as when the player clicks.
+            GameObject pipe = __instance.GetReplacementCandidate(cell);
+            __result = pipe != null && pipe.TryGetComponent(out BuildingComplete building) && building.Def.Replaceable
+                && __instance.CanReplace(pipe) && __instance.IsValidPlaceLocation(source_go, cell, orientation, true, out string _);
+        }
     }
 
     /// <summary>The game picks the picture of a pipe from its neighbours; a direct importer or exporter keeps its own.</summary>
@@ -821,6 +854,10 @@ namespace StorageNetwork
                 "Do not ask where it has been.",
                 "Turns Polluted Water from the Liquid Drives of a Storage Network into Water, up to 10 kg/s, without pipes. Uses sand or another filter material from the Disk Drives, "
                 + "and leaves some Polluted Dirt there. Starts by itself.");
+            ModStrings.AddBuilding(OilWellNetworkConfig.ID, "Network Oil Well",
+                "Under pressure? Not any more.",
+                "Built on an Oil Reservoir. Takes Water from the Liquid Drives of a Storage Network, and puts Crude Oil there and Natural Gas in its Gas Drives. "
+                + "No pipes, and no pressure for Duplicants to release. Starts by itself.");
             ModStrings.AddBuilding(ImporterConfig.ID, "Storage Importer",
                 "What is yours is now the network's.",
                 "Built on top of a building, or in the floor or wall next to it, with a Storage Cable through it. Moves the chosen products and stored items, and items on the floor "
@@ -841,7 +878,7 @@ namespace StorageNetwork
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
-                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID,
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID,
                 LiquidDriveConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });

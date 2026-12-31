@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 (2026-12-31)
+
+- Network Oil Well: built on an Oil Reservoir, with the price and amounts of the game's Oil Well. Water comes from the drives, and Crude Oil and Natural Gas go there. No pressure for Duplicants to release.
+- Direct Importers and Direct Exporters can be built over a pipe, and replace it. A loose piece of pipe behind the icon of the port no longer blocks them.
+- A Direct Exporter also recognises the extra outputs of a building, and those of buildings from other mods, and says that it must stand on an input. Before, it filled them.
+
 ## 0.3.0 (2026-12-31)
 
 - New machines that work straight from the network, without duplicants, pipes, importers or exporters: Network Smelter, Network Crusher, Network Kitchen and Network Water Purifier (Polluted Water to Water).
