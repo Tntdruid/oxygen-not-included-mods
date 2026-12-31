@@ -2,10 +2,14 @@
 
 Digital storage for solids, liquids and gases, inspired by Refined Storage for Minecraft.
 
-- **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large ones 40 W, Huge ones 80 W) and 10 W per importer, exporter or terminal. A second one is a backup.
+- **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large ones 40 W, Huge ones 80 W) and 10 W per importer, exporter, terminal or machine. A second one is a backup.
 - **Storage Cable**: built from metal ore or refined metal. Joins neighbouring cables by itself. Can share a cell with buildings, pipes and wires. A building is connected when a cable runs through one of its cells. In the Conveyor Overlay a port icon shows where: blue when connected, grey when not.
 - **Disk Drive**: 100 t. Duplicants and Auto-Sweepers can take items out of it, and deliver the items chosen in its filter. The network ignores that filter.
 - **Autocrafter**: keeps 1-10,000 kg in stock of each chosen item by filling the queues of the machines on the network, also for ingredients that have to be made first.
+- **Network Smelter** (steel, 1600 W): makes the recipes of the Metal Refinery and the Kiln.
+- **Network Crusher** (480 W): makes the recipes of the Rock Crusher.
+- **Network Kitchen** (steel, 480 W): makes the recipes of the Microbe Musher, Electric Grill, Gas Range and Deep Fryer.
+- **Network Water Purifier** (240 W): turns Polluted Water into Water, 10 kg/s, with 2 kg/s of sand or another filter material. Leaves 0.4 kg/s of Polluted Dirt.
 - **Network Link** (steel and plastic): joins its network with those of all other Network Links on the same channel (1-10), also on other planetoids and in rockets. 480 W each.
 - **Large Disk Drive** (steel) and **Huge Disk Drive** (steel and plastic): 400 t and 1600 t. Otherwise like the Disk Drive.
 - **Storage Terminal**: pick-up point for duplicants. Its list shows and searches everything in the network. Keeps 1-1000 kg ready of each chosen item (20 t in all) and sends back what is no longer chosen.
@@ -14,7 +18,8 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Liquid Drive** (25 t) and **Gas Drive** (5 t): hold any mix of liquids or gases, or only the ones chosen in their list, and keep their temperature. Contents of the same kind are mixed.
 - **Large** and **Huge Liquid Drive** (100 t and 400 t), **Large** and **Huge Gas Drive** (20 t and 80 t): cost and use the same as the Disk Drives of those sizes.
 - **Liquid Importer** and **Gas Importer**: empty a pipe into the drives. They take everything that comes.
-- **Direct Liquid Importer** and **Direct Gas Importer**: built right on the pipe output of a building, for example a reservoir, also one from another mod. Empty it into the drives without a pipe, at the speed of one. The cable must run through the same cell. A pipe there must be removed first. In a reservoir with several kinds they can take only the ones chosen in their list and leave the rest; the list shows what the reservoir holds. Without a choice they take everything that comes.
+- **Direct Liquid Importer** and **Direct Gas Importer**: built right on the pipe output of a building, for example a reservoir, also one from another mod. Empty it into the drives without a pipe, at the speed of one, or five times as fast from a reservoir (50 kg/s of liquid, 5 kg/s of gas). The cable must run through the same cell. A pipe there must be removed first. In a reservoir with several kinds they can take only the ones chosen in their list and leave the rest; the list shows what the reservoir holds. Without a choice they take everything that comes.
+- **Direct Liquid Exporter** and **Direct Gas Exporter**: the same on the pipe input of a building, such as an Electrolyzer. Fill it from the drives without a pipe. Without a choice they bring what the building asks for, if that is one liquid or gas; otherwise choose in the list. Several choices take turns. What would damage the building is not sent. As on all buildings here with a list, the choice can be made on the blueprint.
 - **Liquid Exporter** and **Gas Exporter**: fill a pipe with what is chosen in their list. Several choices share the pipe. "Keep in Network" lets out only what is above that amount: with a vent on the pipe it gets rid of surplus oxygen, for example.
 
 All are in Conveyance and need Solid Management (`SolidManagement`); all Large and Huge drives and the Network Link need `SolidSpace`.
@@ -37,13 +42,25 @@ All are in Conveyance and need Solid Management (`SolidManagement`); all Large a
 - Deconstructing a Gas Drive lets the gas out, and a Liquid Drive drops bottles, as the game's own reservoirs do.
 - Deconstructing a Disk Drive drops its contents. Do that before removing the mod from a save, or the contents are lost.
 
+## Network machines
+
+- They need power and a cable, but no duplicants, pipes, coolant, gas, importers or exporters. Solids come from the Disk Drives, and liquids from the Liquid Drives; the products go back the same way.
+- Queue recipes on the machine as usual, or let an Autocrafter do it. The recipe list counts what is in the drives.
+- Recipes that other mods add to the same machines of the game are there too.
+- The Water Purifier starts by itself with an endless queue. Set the queue of its recipe to a number, or switch it off, to keep some Polluted Water.
+- Take a recipe out of the queue, and its ingredients go back to the network.
+- A machine stops when more than 500 kg of products wait for room in the drives.
+- The Smelter gives off its heat itself (32 kDTU/s), since it has no coolant. Food from the Kitchen has no germs.
+
 ## Autocrafting
 
-- A machine takes part when it has a Storage Importer; otherwise its products would never reach the network. A Storage Exporter brings the ingredients.
+- The network machines take part by themselves. Another machine takes part when it has a Storage Importer; otherwise its products would never reach the network. A Storage Exporter brings the ingredients.
 - Neither needs a filter. If the exporter has one, only recipes whose ingredients are all ticked are used: that is how to keep a rare ore out of the crusher.
 - At most 5 batches of a recipe are queued at a time, and only when the ingredients are in the Disk Drives. Of several recipes, the one with the most plentiful ingredients is used.
 - Recipes you queue yourself are left alone and counted. A queue that the Autocrafter needs comes back if you clear it; untick the item instead.
-- Liquids and gases in a recipe are left to the machine's own pipe, such as the water for a Microbe Musher. Of two recipes with different liquids, the one whose liquid is in the machine is used.
+- When a recipe can use different materials, such as coal, wood or peat for Refined Carbon, the one there is most of is used. **Chosen Materials** on a network machine makes the Autocrafter use only the one marked in the recipe window.
+- When two recipes make the same from the same ingredients, the one that gives more is used: ore goes to a smelter, and only to a crusher when no smelter has power.
+- Except in the network machines, liquids and gases in a recipe are left to the machine's own pipe, such as the water for a Microbe Musher. Of two recipes with different liquids, the one whose liquid is in the machine is used.
 - Food works too, but it rots in a Disk Drive as in an ordinary storage. Put a Storage Exporter on a refrigerator and choose the food in both: it is moved there and still counts as in stock. The same goes for other storages with an exporter.
 - Machines that need a duplicant still do. The list only shows items that have been discovered.
 - An item with a piece weight, such as a suit, is kept in whole pieces, and at least one.
@@ -52,4 +69,4 @@ All are in Conveyance and need Solid Management (`SolidManagement`); all Large a
 
 `install.ps1` tests, builds and installs. `src/Core.cs` is the network and `src/Planner.cs` the autocrafting, both without game types; `tests/` runs them without the game.
 `art/make_art.py` draws the graphics and writes them to `anim/` in the game's format (`python art/make_art.py preview.png`; needs Edge).
-`src/World.cs` finds what a building has and needs, `src/Components.cs` has the buildings' behaviour.
+`src/Machines.cs` has the network machines. `src/World.cs` finds what a building has and needs, `src/Components.cs` has the buildings' behaviour.

@@ -14,9 +14,14 @@ namespace StorageNetwork
 
         public List<Craft> Crafts { get; } = new List<Craft>();
 
+        public bool Ready { get; }
+
         /// <param name="chosen">What the exporter on the machine may bring; empty is everything.</param>
-        public Workshop(ComplexFabricator machine, int cell, HashSet<Tag> chosen, Dictionary<int, Tag> names)
+        /// <param name="piped">Liquids and gases go through the machine's own pipes, and not through the network.</param>
+        /// <param name="marked">Only the material that is marked in the recipe window.</param>
+        public Workshop(ComplexFabricator machine, int cell, HashSet<Tag> chosen, Dictionary<int, Tag> names, bool piped = true, bool marked = false)
         {
+            Ready = machine.GetComponent<Operational>().IsOperational;
             this.machine = machine;
             this.names = names;
             var products = new HashSet<Tag>();
@@ -24,14 +29,19 @@ namespace StorageNetwork
             {
                 if (!recipe.IsRequiredTechOrPOIUnlocked()) continue;
                 if (chosen.Count > 0 && Machine.Solids(recipe.ingredients).Any(tag => !chosen.Contains(tag))) continue;
-                var craft = new Craft { Source = recipe };
-                foreach (ComplexRecipe.RecipeElement need in recipe.ingredients) craft.Need(Kind(need), Mass(need), Machine.FormOf(need.material));
-                foreach (ComplexRecipe.RecipeElement give in recipe.results) craft.Give(Kind(give), Mass(give), Machine.FormOf(give.material));
+                var craft = new Craft { Source = recipe, Barred = marked && !IsMarked(recipe) };
+                foreach (ComplexRecipe.RecipeElement need in recipe.ingredients) craft.Need(Kind(need), Mass(need), piped ? Machine.FormOf(need.material) : Form.Solid);
+                foreach (ComplexRecipe.RecipeElement give in recipe.results) craft.Give(Kind(give), Mass(give), piped ? Machine.FormOf(give.material) : Form.Solid);
                 Crafts.Add(craft);
                 products.UnionWith(Machine.Solids(recipe.results));
             }
-            waiting = Machine.Products(cell, products);
+            waiting = piped ? Machine.Products(cell, products) : Machine.Contents(machine.outStorage);
         }
+
+        /// <summary>The game remembers the last choice for each recipe. Without one, or when it no longer exists, all materials are fine.</summary>
+        private bool IsMarked(ComplexRecipe recipe) =>
+            !machine.mostRecentRecipeSelectionByCategory.TryGetValue(recipe.recipeCategoryID, out string id) || id == null || id == recipe.id
+            || !machine.GetRecipes().Any(other => other.id == id);
 
         private int Kind(ComplexRecipe.RecipeElement element)
         {
@@ -84,8 +94,7 @@ namespace StorageNetwork
             Group group = Group;
             var names = new Dictionary<int, Tag>();
             List<ICrafter> machines = Workshops(group, names);
-            List<IDrive> drives = group.DrivesFor(Form.Solid);
-            var planner = new Planner(machines, kind => names.TryGetValue(kind, out Tag tag) ? drives.Sum(d => ((Drive)d).Storage.GetMassAvailable(tag)) : 0f);
+            var planner = new Planner(machines, kind => names.TryGetValue(kind, out Tag tag) ? group.Drives.Sum(d => ((Drive)d).Storage.GetMassAvailable(tag)) : 0f);
             var lines = new List<string>();
             foreach (Tag tag in Accepted.OrderBy(t => t.ProperNameStripLink()))
             {
@@ -107,7 +116,7 @@ namespace StorageNetwork
             if (lines.Count > most) report += "\n    " + string.Format(ModStrings.More, lines.Count - most);
         }
 
-        /// <summary>Machines with an importer. Without one the products would never reach the network, and it would order for ever.</summary>
+        /// <summary>The network's own machines, and others with an importer. Without one the products would never reach the network, and it would order for ever.</summary>
         private static List<ICrafter> Workshops(Group group, Dictionary<int, Tag> names)
         {
             var chosen = new Dictionary<BuildingComplete, HashSet<Tag>>();
@@ -122,6 +131,12 @@ namespace StorageNetwork
             var machines = new Dictionary<BuildingComplete, ICrafter>();
             foreach (IPort port in group.Ports)
             {
+                if (port is NetworkMachine own)
+                {
+                    if (own.GetComponent<BuildingEnabledButton>().IsEnabled)
+                        machines[own.GetComponent<BuildingComplete>()] = new Workshop(own.Fabricator, own.Cell, new HashSet<Tag>(), names, piped: false, marked: own.OnlyMarked);
+                    continue;
+                }
                 if (!(port is StorageImporter importer)) continue;
                 BuildingComplete building = Machine.At(importer.Cell);
                 if (building == null || machines.ContainsKey(building)) continue;

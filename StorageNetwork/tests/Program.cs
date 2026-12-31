@@ -166,6 +166,21 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a gas port without a gas drive says so", gas.State == PortState.NoDrive && Near(gas.Pile[Coal], 10));
 }
 {
+    const int Dirty = 41, Pure = 42, Mud = 43;
+    var net = Line(6);
+    var solids = new Drive(1000, 0); var liquids = new Drive(1000, 1) { Form = Form.Liquid };
+    solids.Pile[Coal] = 100; liquids.Pile[Dirty] = 300;
+    var mixer = new Mixer(3);
+    foreach (IDevice d in new IDevice[] { new Controller(0), solids, liquids, mixer }) net.Add(d);
+    Steps(net, 4);
+    Check("a machine gets solids and liquids from the network", Near(mixer.Solid.Got, 20) && Near(mixer.Liquid.Got, 100) && Near(liquids.Total, 200));
+    mixer.Dirt.Pile[Mud] = 4; mixer.Clean.Pile[Pure] = 100; Steps(net, 4);
+    Check("and its products go to drives of the right kind", Near(solids.Pile[Mud], 4) && Near(liquids.Pile[Pure], 100)
+        && !solids.Pile.ContainsKey(Pure) && !liquids.Pile.ContainsKey(Mud));
+    net.Remove(liquids); mixer.Clean.Pile[Pure] = 10; mixer.Liquid.Got = 0; net.Step();
+    Check("a liquid without a liquid drive stays in the machine", Near(mixer.Clean.Pile[Pure], 10) && Near(solids.Total, 84) && Near(mixer.Liquid.Got, 0));
+}
+{
     // Ore 10 -> iron 5; iron 7 + carbon 3 -> steel 10; coal 12 -> carbon 10.
     const int Ore = 11, Steel = 12, Carbon = 13, Plant = 14, Egg = 15;
     Craft Recipe(string name, (int, float)[] needs, (int, float)[] gives)
@@ -225,6 +240,13 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     a = new Crafter(fromRare, fromCommon);
     Plan(new Dictionary<int, float> { [Egg] = 50, [Ore] = 900 }, Plant, 10, out _, a);
     Check("the most plentiful ingredient is used", a.Queue["common"] == 1 && a.Queue["rare"] == 0);
+    Craft melt = Recipe("melt", new[] { (Ore, 10f) }, new[] { (Iron, 10f) });
+    var crusher = new Crafter(iron); var smelter = new Crafter(melt);
+    Plan(new Dictionary<int, float> { [Ore] = 9000 }, Iron, 900, out _, crusher, smelter);
+    Check("ore is not wasted in a crusher while a smelter runs", crusher.Total == 0 && smelter.Total == Planner.MaxBatches);
+    smelter = new Crafter(melt) { Ready = false };
+    Plan(new Dictionary<int, float> { [Ore] = 9000 }, Iron, 900, out _, crusher, smelter);
+    Check("but it is used when the smelter has no power", crusher.Total == Planner.MaxBatches);
     Craft withWater = Recipe("water", new[] { (Ore, 75f) }, new[] { (Plant, 1f) }), withMucus = Recipe("mucus", new[] { (Ore, 75f) }, new[] { (Plant, 1f) });
     const int Water = 21, Mucus = 22;
     withWater.Need(Water, 75, Form.Liquid); withMucus.Need(Mucus, 75, Form.Liquid); withWater.Give(Mucus, 5, Form.Liquid);
@@ -236,6 +258,17 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("of two liquids the one in the machine is used", a.Queue["mucus"] == 2 && a.Queue["water"] == 0);
     a = new Crafter(withWater);
     Check("a missing solid is still named", Plan(new Dictionary<int, float>(), Plant, 2, out lacking, a) == CraftState.Missing && lacking == Ore);
+    Craft coal = Recipe("coal", new[] { (Coal, 12f) }, new[] { (Carbon, 10f) }), wood = Recipe("wood", new[] { (Plant, 20f) }, new[] { (Carbon, 10f) });
+    var fuels = new Dictionary<int, float> { [Coal] = 9000, [Plant] = 400 };
+    a = new Crafter(coal, wood); Plan(fuels, Carbon, 30, out _, a);
+    Check("the most plentiful material is used", a.Queue["coal"] == 3 && a.Queue["wood"] == 0);
+    coal.Barred = true;
+    a = new Crafter(coal, wood); Plan(fuels, Carbon, 1000, out _, a);
+    Check("a material that is not chosen is never ordered", a.Queue["coal"] == 0 && a.Queue["wood"] == Planner.MaxBatches);
+    a = new Crafter(coal, wood) { Queue = { ["coal"] = 3 } }; Plan(fuels, Carbon, 30, out _, a);
+    Check("but what is queued of it still counts", a.Queue["wood"] == 0);
+    fuels[Plant] = 0;
+    Check("and the chosen one is named when it runs out", Plan(fuels, Carbon, 30, out lacking, new Crafter(coal, wood)) == CraftState.Missing && lacking == Plant);
     var involved = new Planner(new List<ICrafter> { new Crafter(iron, steel, there), new Crafter(carbon) }, k => 0).Involved(new[] { Steel });
     Check("the recipes of the whole chain are known", involved.SetEquals(new object[] { "iron", "steel", "carbon" }));
 }
@@ -298,6 +331,8 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
 }
 {
     Check("kinds share the flow of a pipe", Near(Network.Share(1, 1, 0), 1) && Near(Network.Share(1, 4, 0), 0.25) && Near(Network.Share(1, 0, 0), 1));
+    Check("kinds in one pipe take turns", Network.Next(new[] { 7, 8, 9 }, 7) == 8 && Network.Next(new[] { 7, 8, 9 }, 9) == 7 && Network.Next(new[] { 7 }, 7) == 7
+        && Network.Next(new[] { 7, 8 }, 3) == 7 && Network.Next(new int[0], 7) == 0);
     Check("a kind that is stuck gets no more", Near(Network.Share(1, 2, 0.5f), 0) && Near(Network.Share(1, 2, 2), 0) && Near(Network.Share(1, 2, 0.2f), 0.3));
 }
 {
@@ -363,7 +398,7 @@ class Drive : IDrive
     public bool Emptying;
     public bool DeletesSurplus { get; set; }
     public int Wants(int kind) => Emptying ? 0 : Chosen.Count == 0 ? 1 : Chosen.Contains(kind) ? 2 : 0;
-    public List<IOffer> Misplaced() => Pile.Where(p => p.Value > 0 && Wants(p.Key) == 0).Select(p => (IOffer)new Importer.Offer { From = Pile, Kind = p.Key }).ToList();
+    public List<IOffer> Misplaced() => Pile.Where(p => p.Value > 0 && Wants(p.Key) == 0).Select(p => (IOffer)new Importer.Offer { From = Pile, Kind = p.Key, Form = Form }).ToList();
     public Drive(float capacity, params int[] cells) { this.capacity = capacity; Cells = cells; }
 }
 class Importer : IImporter
@@ -374,10 +409,10 @@ class Importer : IImporter
     public int Priority { get; set; } = 5;
     public Form Form { get; set; }
     public Importer(params int[] cells) { Cells = cells; }
-    public List<IOffer> Offers() => Pile.Where(p => p.Value > 0).Select(p => (IOffer)new Offer { From = Pile, Kind = p.Key }).ToList();
+    public List<IOffer> Offers() => Pile.Where(p => p.Value > 0).Select(p => (IOffer)new Offer { From = Pile, Kind = p.Key, Form = Form }).ToList();
     public class Offer : IOffer
     {
-        public Dictionary<int, float> From; public int Kind { get; set; }
+        public Dictionary<int, float> From; public int Kind { get; set; } public Form Form { get; set; }
         public float Delete(float budget) { float mass = Math.Min(From[Kind], budget); From[Kind] -= mass; return mass; }
         public float MoveTo(IDrive drive, float limit, float budget)
         {
@@ -393,6 +428,7 @@ class Crafter : ICrafter
     public readonly Dictionary<string, int> Queue = new();
     public readonly Dictionary<int, float> Inside = new(), Finished = new();
     public List<Craft> Crafts { get; }
+    public bool Ready { get; set; } = true;
     public int Total => Queue.Values.Sum();
     public Crafter(params Craft[] crafts) { Crafts = crafts.ToList(); foreach (Craft c in crafts) Queue[(string)c.Source] = 0; }
     public int Queued(Craft craft) => Queue[(string)craft.Source];
@@ -406,6 +442,19 @@ class Terminal : Exporter, IImporter
     public Dictionary<int, float> Pile => returns.Pile;
     public Terminal(params int[] cells) : base(cells) { }
     public List<IOffer> Offers() => returns.Offers();
+}
+/// <summary>Takes a solid and a liquid, and gives the same back.</summary>
+class Mixer : IImporter, IExporter
+{
+    public readonly Exporter Solid = new() { Kind = 1, Capacity = 20 }, Liquid = new() { Kind = 41, Capacity = 100, Form = Form.Liquid };
+    public readonly Importer Dirt = new(), Clean = new() { Form = Form.Liquid };
+    public int[] Cells { get; }
+    public PortState State { get; set; }
+    public int Priority => 5;
+    public Form Form => Form.Solid;
+    public Mixer(params int[] cells) { Cells = cells; }
+    public List<IOffer> Offers() => Dirt.Offers().Concat(Clean.Offers()).ToList();
+    public List<IWish> Wishes() => Liquid.Wishes().Concat(Solid.Wishes()).ToList();
 }
 class Exporter : IExporter, IWish
 {

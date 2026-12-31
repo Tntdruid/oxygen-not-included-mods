@@ -1,0 +1,342 @@
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using KSerialization;
+using TUNING;
+using UnityEngine;
+
+namespace StorageNetwork
+{
+    /// <summary>
+    /// The network's end of a machine that needs neither duplicants nor pipes. The machine itself is the game's own, so its
+    /// queue, recipe list and progress work as on any other.
+    /// </summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class NetworkMachine : StoragePort, IImporter, IExporter
+    {
+        private static readonly Operational.Flag Connected = new Operational.Flag("storage_network_machine", Operational.Flag.Type.Requirement);
+        /// <summary>With more than this waiting to get out, it stops until the drives have room.</summary>
+        private const float MostWaiting = 500f;
+
+        public NetworkFabricator Fabricator { get; private set; }
+
+        /// <summary>An Autocrafter only uses the materials that are marked in the recipe window.</summary>
+        [Serialize] private bool onlyMarked;
+        public bool OnlyMarked => onlyMarked;
+
+        protected override string Idle => "";
+        protected override bool NeedsBuilding => false;
+
+        protected override void OnPrefabInit()
+        {
+            base.OnPrefabInit();
+            Fabricator = GetComponent<NetworkFabricator>();
+        }
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            // Only of use where a recipe can be made from different materials.
+            if (Fabricator.GetRecipes().GroupBy(recipe => recipe.recipeCategoryID).Any(same => same.Count() > 1))
+                Subscribe((int)GameHashes.RefreshUserMenu, OnMarkedMenu);
+            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+        }
+
+        private void OnMarkedMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            "action_switch_toggle", onlyMarked ? ModStrings.AnyMaterial : ModStrings.MarkedMaterial, () => onlyMarked = !onlyMarked, Action.NumActions,
+            null, null, null, onlyMarked ? ModStrings.AnyMaterialTooltip : ModStrings.MarkedMaterialTooltip));
+
+        private void OnCopySettings(object data)
+        {
+            var source = (data as GameObject)?.GetComponent<NetworkMachine>();
+            if (source == null) return;
+            onlyMarked = source.onlyMarked;
+            foreach (KeyValuePair<string, string> mark in source.Fabricator.mostRecentRecipeSelectionByCategory)
+                Fabricator.mostRecentRecipeSelectionByCategory[mark.Key] = mark.Value;
+        }
+
+        // The machine plays its own animations.
+        protected override void Refresh() =>
+            GetComponent<Operational>().SetFlag(Connected, Online && Fabricator.outStorage.MassStored() <= MostWaiting);
+
+        public List<IOffer> Offers()
+        {
+            var offers = new List<IOffer>();
+            Machine.CollectStored(Fabricator.outStorage, offers);
+            // Ingredients of what is no longer queued. An ordinary machine drops them on the floor.
+            var needed = new HashSet<Tag>(Queued().SelectMany(recipe => recipe.ingredients).Select(ingredient => ingredient.material));
+            Machine.CollectReturns(Fabricator.inStorage, needed, offers);
+            return offers;
+        }
+
+        public List<IWish> Wishes()
+        {
+            var wishes = new List<IWish>();
+            if (GetComponent<Operational>().IsOperational) Machine.CollectIngredients(Fabricator, null, wishes);
+            return wishes;
+        }
+
+        private IEnumerable<ComplexRecipe> Queued() => Fabricator.GetRecipes().Where(Fabricator.IsRecipeQueued);
+
+        protected override string Describe()
+        {
+            switch (State)
+            {
+                case PortState.NoCable: return ModStrings.NoCable;
+                case PortState.Offline: return ModStrings.Offline;
+                case PortState.NoDrive: return ModStrings.NoDriveFor(form);
+            }
+            if (Fabricator.outStorage.MassStored() > MostWaiting) return ModStrings.ProductsWait;
+            List<Tag> lacking = Fabricator.CurrentWorkingOrder == null ? Lacking() : null;
+            return ModStrings.Online + (onlyMarked ? "\n" + ModStrings.UsesMarked : "") + (lacking == null || lacking.Count == 0 ? "" : "\n" + string.Format(ModStrings.CraftLacks,
+                string.Join(", ", lacking.Select(tag => tag.ProperName()))));
+        }
+
+        /// <summary>What stands in the way of the queued recipe that is closest to being possible.</summary>
+        private List<Tag> Lacking()
+        {
+            List<Tag> fewest = null;
+            foreach (ComplexRecipe recipe in Queued())
+            {
+                List<Tag> lacking = recipe.ingredients.Where(need => Fabricator.inStorage.GetAmountAvailable(need.material) + InNetwork(need.material)
+                    < need.amount - PICKUPABLETUNING.MINIMUM_PICKABLE_AMOUNT).Select(need => need.material).ToList();
+                if (fewest == null || lacking.Count < fewest.Count) fewest = lacking;
+            }
+            return fewest;
+        }
+
+        /// <summary>In the units of a recipe: pieces, or kilograms.</summary>
+        public float InNetwork(Tag tag)
+        {
+            Group group = Group;
+            if (group == null) return 0f;
+            float unit = FetchChore.GetMassPerUnit(tag);
+            return group.Drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag)) / (unit > 0f ? unit : 1f);
+        }
+    }
+
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class NetworkFabricator : ComplexFabricator, IGameObjectEffectDescriptor
+    {
+        [SerializeField] public bool killsGerms;
+        /// <summary>A new one starts at once with every recipe in an endless queue.</summary>
+        [SerializeField] public bool startsByItself;
+        [Serialize] private bool started;
+
+        /// <summary>True the first time only, so a queue that the player has emptied stays empty.</summary>
+        public bool TakeStart()
+        {
+            bool start = startsByItself && !started;
+            started = true;
+            return start;
+        }
+
+        protected override List<GameObject> SpawnOrderProduct(ComplexRecipe recipe)
+        {
+            List<GameObject> products = base.SpawnOrderProduct(recipe);
+            // Not the products themselves: they may already be part of a pile.
+            if (killsGerms)
+                foreach (GameObject go in outStorage.items)
+                    if (go != null && go.TryGetComponent(out PrimaryElement element)) element.ModifyDiseaseCount(-element.DiseaseCount, "StorageNetwork");
+            return products;
+        }
+    }
+
+    /// <summary>The network brings the ingredients, so there is nothing for duplicants to fetch, and nothing is dropped.</summary>
+    [HarmonyPatch]
+    public static class NoDeliveriesPatch
+    {
+        public static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(ComplexFabricator), "UpdateFetches");
+            yield return AccessTools.Method(typeof(ComplexFabricator), "UpdateMaterialNeeds");
+            yield return AccessTools.Method(typeof(ComplexFabricator), "DropExcessIngredients");
+        }
+
+        public static bool Prefix(ComplexFabricator __instance) => !(__instance is NetworkFabricator);
+    }
+
+    [HarmonyPatch(typeof(ComplexFabricator), "InitRecipeQueueCount")]
+    public static class StartQueuePatch
+    {
+        public static void Postfix(ComplexFabricator __instance, Dictionary<string, int> ___recipeQueueCounts)
+        {
+            if (!(__instance is NetworkFabricator machine) || !machine.TakeStart()) return;
+            foreach (ComplexRecipe recipe in machine.GetRecipes()) ___recipeQueueCounts[recipe.id] = ComplexFabricator.QUEUE_INFINITE;
+        }
+    }
+
+    /// <summary>The recipes of the game's machines, with those that other mods have added, can be made in ours too.</summary>
+    [HarmonyPatch(typeof(ComplexRecipeManager), nameof(ComplexRecipeManager.PostProcess))]
+    public static class BorrowRecipesPatch
+    {
+        public static void Prefix(ComplexRecipeManager __instance)
+        {
+            foreach (ComplexRecipe recipe in __instance.preProcessRecipes)
+            {
+                if (recipe.fabricators == null) continue;
+                foreach (KeyValuePair<string, string[]> machine in MachineConfig.Borrowed)
+                    if (!recipe.fabricators.Contains(machine.Key) && recipe.fabricators.Any(tag => System.Array.IndexOf(machine.Value, tag.Name) >= 0))
+                        recipe.fabricators.Add(machine.Key);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The recipe screens count what duplicants can fetch, which leaves out all liquids. For our machines they count what is
+    /// in the drives too.
+    /// </summary>
+    [HarmonyPatch]
+    public static class RecipeStockScopePatch
+    {
+        public static NetworkMachine Shown { get; private set; }
+
+        public static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(SelectedRecipeQueueScreen), "AutoSelectBestRecipeInCategory");
+            yield return AccessTools.Method(typeof(SelectedRecipeQueueScreen), "GetIngredientDescription");
+            yield return AccessTools.Method(typeof(ComplexFabricatorSideScreen), "HasAnyRecipeRequirements");
+            yield return AccessTools.Method(typeof(ComplexFabricatorSideScreen), "HasAllRecipeRequirements");
+        }
+
+        private static readonly AccessTools.FieldRef<SelectedRecipeQueueScreen, ComplexFabricator> QueueTarget =
+            AccessTools.FieldRefAccess<SelectedRecipeQueueScreen, ComplexFabricator>("target");
+        private static readonly AccessTools.FieldRef<ComplexFabricatorSideScreen, ComplexFabricator> ListTarget =
+            AccessTools.FieldRefAccess<ComplexFabricatorSideScreen, ComplexFabricator>("targetFab");
+
+        public static void Prefix(object __instance)
+        {
+            ComplexFabricator target = __instance is SelectedRecipeQueueScreen queue ? QueueTarget(queue) : ListTarget((ComplexFabricatorSideScreen)__instance);
+            Shown = target == null ? null : target.GetComponent<NetworkMachine>();
+        }
+
+        public static void Finalizer() => Shown = null;
+    }
+
+    [HarmonyPatch]
+    public static class RecipeStockPatch
+    {
+        public static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(WorldInventory), nameof(WorldInventory.GetAmount));
+            yield return AccessTools.Method(typeof(WorldInventory), nameof(WorldInventory.GetAmountWithoutTag));
+        }
+
+        public static void Postfix(Tag tag, ref float __result)
+        {
+            NetworkMachine machine = RecipeStockScopePatch.Shown;
+            if (machine != null) __result = Mathf.Max(__result, machine.InNetwork(tag));
+        }
+    }
+
+    public abstract class MachineConfig : IBuildingConfig
+    {
+        /// <summary>Our machines, and the game's machines whose recipes they make.</summary>
+        public static readonly Dictionary<string, string[]> Borrowed = new Dictionary<string, string[]>
+        {
+            [SmelterConfig.ID] = new[] { "MetalRefinery", "Kiln" },
+            [CrusherConfig.ID] = new[] { "RockCrusher" },
+            [KitchenConfig.ID] = new[] { "MicrobeMusher", "CookingStation", "GourmetCookingStation", "Deepfryer" }
+        };
+
+        /// <summary>Insulated, so that nothing leaks heat, melts or evaporates on the way through.</summary>
+        private static readonly List<Storage.StoredItemModifier> Closed = new List<Storage.StoredItemModifier>
+        {
+            Storage.StoredItemModifier.Hide, Storage.StoredItemModifier.Preserve, Storage.StoredItemModifier.Seal, Storage.StoredItemModifier.Insulate
+        };
+
+        protected static BuildingDef CreateDef(string id, string anim, string[] materials, float watts, float heat)
+        {
+            BuildingDef def = BuildingTemplates.CreateBuildingDef(id, 2, 2, anim, 30, 60f,
+                BUILDINGS.CONSTRUCTION_MASS_KG.TIER4, materials, 1600f, BuildLocationRule.OnFloor,
+                BUILDINGS.DECOR.PENALTY.TIER1, NOISE_POLLUTION.NOISY.TIER3);
+            def.RequiresPowerInput = true;
+            def.EnergyConsumptionWhenActive = watts;
+            def.SelfHeatKilowattsWhenActive = heat;
+            def.PowerInputOffset = new CellOffset(0, 0);
+            def.LogicInputPorts = LogicOperationalController.CreateSingleInputPortList(new CellOffset(1, 0));
+            def.Floodable = false;
+            def.ViewMode = OverlayModes.SolidConveyor.ID;
+            def.AudioCategory = "HollowMetal";
+            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SolidConveyorIDs, id);
+            return def;
+        }
+
+        /// <summary>The temperature of cooked food, or of what comes out of a kiln.</summary>
+        protected virtual float Heated => 353.15f;
+
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag)
+        {
+            go.GetComponent<KPrefabID>().AddTag(RoomConstraints.ConstraintTags.IndustrialMachinery);
+            Prioritizable.AddRef(go);
+            go.AddOrGet<BuildingComplete>().isManuallyOperated = false;
+            var machine = go.AddOrGet<NetworkFabricator>();
+            machine.heatedTemperature = Heated;
+            machine.duplicantOperated = false;
+            machine.showProgressBar = true;
+            machine.storeProduced = true;
+            machine.sideScreenStyle = ComplexFabricatorSideScreen.StyleSetting.ListQueueHybrid;
+            BuildingTemplates.CreateComplexFabricatorStorage(go, machine);
+            foreach (Storage storage in new[] { machine.inStorage, machine.buildStorage, machine.outStorage }) storage.SetDefaultStoredItemModifiers(Closed);
+            go.AddOrGet<CopyBuildingSettings>();
+            go.AddOrGet<NetworkMachine>();
+            Configure(machine);
+        }
+
+        protected virtual void Configure(NetworkFabricator machine) { }
+
+        public override void DoPostConfigureComplete(GameObject go) => go.AddOrGet<LogicOperationalController>();
+    }
+
+    public class SmelterConfig : MachineConfig
+    {
+        public const string ID = "StorageNetworkSmelter";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_smelter_kanim", new[] { "Steel" }, 1600f, 32f);
+    }
+
+    public class CrusherConfig : MachineConfig
+    {
+        public const string ID = "StorageNetworkCrusher";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_crusher_kanim", MATERIALS.REFINED_METALS, 480f, 16f);
+    }
+
+    public class KitchenConfig : MachineConfig
+    {
+        public const string ID = "StorageNetworkKitchen";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_kitchen_kanim", new[] { "Steel" }, 480f, 4f);
+        protected override float Heated => 368.15f;
+        protected override void Configure(NetworkFabricator machine) => machine.killsGerms = true;
+    }
+
+    /// <summary>The game's own sieve has no recipe, so this one has: the same amounts, twice as fast.</summary>
+    public class PurifierConfig : MachineConfig
+    {
+        public const string ID = "StorageNetworkPurifier";
+        private const float Water = 100f;
+
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_purifier_kanim", MATERIALS.REFINED_METALS, 240f, 8f);
+
+        protected override void Configure(NetworkFabricator machine)
+        {
+            machine.startsByItself = true;
+            Tag[] filters = ElementLoader.elements.Where(element => element.IsSolid && element.HasTag(GameTags.Filter)).Select(element => element.tag).ToArray();
+            var needs = new[]
+            {
+                new ComplexRecipe.RecipeElement(SimHashes.DirtyWater.CreateTag(), Water),
+                new ComplexRecipe.RecipeElement(filters, Water / 5f)
+            };
+            var gives = new[]
+            {
+                new ComplexRecipe.RecipeElement(SimHashes.Water.CreateTag(), Water, ComplexRecipe.RecipeElement.TemperatureOperation.AverageTemperature, storeElement: true),
+                new ComplexRecipe.RecipeElement(SimHashes.ToxicSand.CreateTag(), Water / 25f, ComplexRecipe.RecipeElement.TemperatureOperation.AverageTemperature, storeElement: true)
+            };
+            new ComplexRecipe(ComplexRecipeManager.MakeRecipeID(ID, needs, gives), needs, gives)
+            {
+                time = Water / 10f,
+                description = ModStrings.PurifyRecipe,
+                nameDisplay = ComplexRecipe.RecipeNameDisplay.IngredientToResult,
+                fabricators = new List<Tag> { ID }
+            };
+        }
+    }
+}

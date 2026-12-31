@@ -214,6 +214,87 @@ def gear(p, teeth, r, turn, colour, dark):
     p.poly(pts, colour, INK, 5); p.circle(0, 0, r * .62, dark, INK, 4); p.circle(0, 0, r * .2, LIGHT, INK, 4)
 
 
+# --- the machines, 2 x 2: one cabinet, and what goes on behind the window ---
+MACHINES = {  # body, shade, light, trim
+    'smelter': ('#7a5a50', '#5a4039', '#a8837a', '#d9a05a'), 'crusher': ('#7d7668', '#5e584c', '#aaa392', BRASS),
+    'kitchen': ('#8fa39a', '#6b7d75', '#c4d3cb', '#d98a6a'), 'purifier': ('#5a7f8f', '#426070', '#8db3c2', BRASS)}
+
+def machine(p, on, kind):
+    BODY, SHADE, LIGHT, TRIM = MACHINES[kind]
+    p.rect(-176, -34, 58, 32, DARK); p.rect(118, -34, 58, 32, DARK)
+    if kind == 'smelter':
+        p.poly([(76, -376), (84, -398), (148, -398), (156, -376)], DARK)
+    elif kind == 'crusher':
+        p.poly([(-122, -396), (64, -396), (32, -366), (-90, -366)], TRIM); p.tone('M-108 -384 L52 -384 L36 -369 L-92 -369 Z', DARK, .55)
+    elif kind == 'kitchen':
+        p.path('M-150 -372 C-150 -398 -110 -398 -100 -392 L70 -392', 'none', INK, 18); p.path('M-150 -372 C-150 -398 -110 -398 -100 -392 L70 -392', 'none', TRIM, 7)
+    else:
+        for x in (-120, 46): p.rect(x, -396, 44, 30, TRIM, INK, 6, 5)
+    p.poly([(-186, -340), (-164, -372), (164, -374), (187, -342), (184, -24), (-184, -20)], BODY)
+    p.tone('M-180 -336 L-160 -367 L160 -369 L181 -339 L146 -330 L-146 -329 Z', LIGHT, .9)
+    p.tone('M-181 -74 L181 -78 L181 -28 L-181 -24 Z', SHADE, .8); p.tone('M160 -334 L182 -338 L181 -28 L162 -27 Z', SHADE, .7)
+    p.path('M-184 -340 L-146 -329 L146 -330 L186 -342', 'none', INK, 5)
+    p.rect(-164, -314, 226, 226, TRIM, INK, 7, 20); p.rect(-150, -300, 198, 198, DARK, INK, 6, 12)
+    p.rect(82, -314, 68, 130, DARK)
+    for i in range(3):
+        p.rect(92, -302 + i * 38, 48, 28, ('#1f6674' if on else '#24333a'), INK, 4, 4)
+        p.rect(99, -293 + i * 38, (34, 20, 27)[i], 10, (CYAN, ORANGE, GREEN)[i] if on else LAMP_OFF, INK, 3, 2)
+    p.circle(116, -138, 27, TRIM, INK, 6); p.circle(116, -138, 14, CYAN if on else LAMP_OFF, INK, 5)
+    for x in (-150, -110, -70, -30, 10): p.path(f'M{x} -54 L{x + 24} -54', 'none', INK, 7)
+    p.circle(146, -54, 9, GREEN if on else LAMP_OFF, INK, 5)
+    for x, y in ((-170, -48), (78, -48), (-172, -318), (168, -318)): p.rivet(x, y)
+    p.scratch('M-140 -350 L-70 -352 M-52 -349 L-24 -350', LIGHT)
+
+def work(p, kind, n):
+    """Twelve steps of work behind the window; -1 is at rest."""
+    go = n >= 0; turn = n if go else 0
+    wave = lambda phase: math.sin((turn + phase) / 6 * math.pi)
+    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540'}[kind], 'none', 0, 9)
+    if kind == 'smelter':
+        for i, x in enumerate((-56, -28, 0, 28, 56)):
+            if go:
+                h = 34 + 12 * wave(i * 5); p.path(f'M{x - 15} 90 Q{x - 16} {90 - h * .6:.1f} {x} {90 - h:.1f} Q{x + 16} {90 - h * .6:.1f} {x + 15} 90 Z', ORANGE, ORANGE_D, 5)
+            else: p.path(f'M{x - 11} 88 L{x + 11} 88', 'none', '#4a4044', 9)
+        p.path('M-66 -34 L66 -34 L52 40 Q48 50 36 50 L-36 50 Q-48 50 -52 40 Z', '#5d6468', INK, 7); p.tone('M34 -28 L58 -28 L46 38 Q42 46 30 46 Z', '#3d4347', .8)
+        p.path('M-62 -34 A62 13 0 0 1 62 -34 A62 13 0 0 1 -62 -34 Z', '#ffd27a' if go else '#6d6a68', INK, 6)
+        if go:
+            for i, x in enumerate((-30, 6, 34)):
+                y = -48 - ((turn + i * 4) % 12) * 3.2; p.circle(x + 4 * wave(i * 3), round(y, 1), 5, '#fff0b0', ORANGE_D, 3)
+    elif kind == 'crusher':
+        for i in range(4):
+            y = -84 + ((turn + i * 3) % 12) * 4.5 if go else -84 + i * 13
+            x = (-14, 12, -4, 18)[i]; r = 13 - i % 2 * 3
+            p.poly([(x - r, round(y, 1)), (x - r * .3, round(y - r, 1)), (x + r, round(y - r * .4, 1)), (x + r * .6, round(y + r * .8, 1)), (x - r * .6, round(y + r * .7, 1))], ('#a07c5a', '#8b8478')[i % 2], INK, 4)
+        for side in (-1, 1):
+            pen = Pen(p.b); gear(pen, 8, 34, side * -turn * 3.75 + (0 if side < 0 else 22.5), '#b9c0c2', '#6b7478'); p.o.append(group(pen.svg(), side * 43, 6))
+        p.path('M-86 90 Q-40 62 0 58 Q44 62 86 90 Z', '#d0b27a', INK, 5)
+        if go:
+            for i in range(5): p.circle((-10, 6, -4, 12, 0)[i], round(28 + ((turn + i * 5) % 12) * 2.6, 1), 4, '#d0b27a', INK, 2)
+    elif kind == 'kitchen':
+        for x in (-30, 0, 30): p.path(f'M{x - 12} 84 L{x + 12} 84', 'none', ORANGE if go else '#4a4f4c', 9)
+        p.path('M-66 -20 L66 -20 L60 58 Q58 72 44 72 L-44 72 Q-58 72 -60 58 Z', '#c9d2d6', INK, 7); p.tone('M36 -14 L60 -14 L54 56 Q52 66 40 66 L30 66 Z', '#8f9a9f', .8)
+        p.path('M-66 4 L-86 4 M66 4 L86 4', 'none', INK, 13)
+        lift = 4 + 4 * wave(0) if go else 0
+        p.path(f'M-72 {-22 - lift:.1f} Q0 {-62 - lift:.1f} 72 {-22 - lift:.1f} Z', '#d98a6a', INK, 6); p.circle(0, round(-50 - lift, 1), 9, BRASS, INK, 5)
+        if go:
+            for i, x in enumerate((-40, 0, 38)):
+                y = -58 - ((turn + i * 4) % 12) * 1.6; p.tone(f'M{x - 11} {y:.1f} a11 9 0 1 0 22 0 a11 9 0 1 0 -22 0', '#ffffff', round(.65 - ((turn + i * 4) % 12) * .05, 2))
+    else:
+        dirty, sand = '#a08a3f', '#d9bd84'
+        p.path('M-60 -84 L60 -84 L60 70 Q60 84 46 84 L-46 84 Q-60 84 -60 70 Z', GLASS, INK, 6)
+        top = -64 + (2 * wave(0) if go else 0)
+        p.tone(f'M-56 {top:.1f} Q-28 {top - 5:.1f} 0 {top:.1f} T56 {top:.1f} L56 -16 L-56 -16 Z', dirty)
+        p.tone('M-56 34 L56 34 L56 70 Q56 80 46 80 L-46 80 Q-56 80 -56 70 Z', WATER)
+        p.rect(-58, -18, 116, 32, sand, INK, 5, 3)
+        for i in range(9): p.tone(f'M{-50 + i * 12} {-6 + i % 3 * 6} l5 0 l0 4 l-5 0 Z', '#a88a52')
+        if go:
+            for i, x in enumerate((-34, 0, 34)):
+                y = 18 + ((turn + i * 4) % 12) * 1.3; p.path(f'M{x} {y - 7:.1f} Q{x + 8} {y + 4:.1f} {x} {y + 6:.1f} Q{x - 8} {y + 4:.1f} {x} {y - 7:.1f} Z', WATER, INK, 2)
+                p.circle(x + 12, round(-30 - ((turn + i * 4) % 12) * 2.2, 1), 4, 'none', '#e8dcae', 3)
+        for y in (-84, 84): p.rect(-68, y - 8, 136, 16, BRASS, INK, 5, 4)
+    p.tone('M-88 40 L-88 -88 L-6 -88 Z', '#ffffff', .07)
+
+
 # --- importer and exporter, 1 x 1, small enough to show the machine behind ---
 def port(p, inward, on, fluid=None, direct=False):
     """A direct one has a brass face, since it takes the place of a pipe."""
@@ -381,13 +462,23 @@ def build_all():
     k.symbol('portal', 116, 116, art(portal, None)(), *(art(portal, i * 10)() for i in range(12)))
     k.anim('on', *([('portal', 1 + i // 3, 0, -290), ('body', 1, 0, -200)] for i in range(36))); made.append(k)
 
+    for kind in MACHINES:
+        window = (0, -51, -201)
+        k = whole('storagenetwork_' + kind, 400, 400, (art(machine, 0, kind), art(machine, 1, kind)),
+                  lambda on: [('work', *window)], lambda b, kind=kind: group(art(work, kind, 3)(b), -51, -1))
+        k.symbol('work', 200, 200, *(art(work, kind, n)() for n in range(-1, 12)))
+        idle = [('work', *window), ('body', 1, 0, -200)]
+        for name in ('on', 'working_pre', 'working_pst', 'working_pst_complete'): k.anim(name, idle)
+        k.anim('working_loop', *([('work', 1 + i // 4, -51, -201), ('body', 1, 0, -200)] for i in range(48))); made.append(k)
+
     for name, inward, fluid in [(n + ('_' + f if f else ''), n == 'importer', f) for f in (None, 'liquid', 'gas') for n in ('importer', 'exporter')]:
         k = whole('storagenetwork_' + name, 200, 200, (art(port, inward, 0, fluid), art(port, inward, 1, fluid)), lambda on: [], lambda b: '')
         k.anim('on', [('body', 1, 0, -100)]); made.append(k)
 
     for fluid in ('liquid', 'gas'):
-        k = whole('storagenetwork_importer_direct_' + fluid, 200, 200, (art(port, 1, 0, fluid, True), art(port, 1, 1, fluid, True)), lambda on: [], lambda b: '')
-        k.anim('on', [('body', 1, 0, -100)]); made.append(k)
+        for inward, name in ((1, 'importer'), (0, 'exporter')):
+            k = whole(f'storagenetwork_{name}_direct_{fluid}', 200, 200, (art(port, inward, 0, fluid, True), art(port, inward, 1, fluid, True)), lambda on: [], lambda b: '')
+            k.anim('on', [('body', 1, 0, -100)]); made.append(k)
 
     k = Kanim('storagenetwork_cable')
     sides = [''.join(s for i, s in enumerate('LRUD') if n >> i & 1) for n in range(16)]
@@ -422,8 +513,13 @@ def preview(made, target):
     bigger = [f'drive_{size}_{kind}' for kind in ('liquid', 'gas') for size in ('large', 'huge')]
     for i, n in enumerate(('importer_direct_liquid', 'importer_direct_gas')): show(n, 'on', 2110, 1500 + i * 230)
     for i, n in enumerate(bigger): show(n, 'on', 110 + i * 190, 2270, meter=5 + i % 2); show(n, 'ui', 950 + i * 160, 2190); show(n, 'place', 1650 + i * 150, 2270)
-    for i, n in enumerate(n for n in kan if n not in bigger and 'direct' not in n): show(n, 'ui', 90 + i * 135, 1290 if n.startswith(('importer', 'exporter', 'cable')) else 1390)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1180" viewBox="0 0 2200 2360">{"".join(out)}</svg>', 1100, 1180, target)
+    for i, n in enumerate(n for n in kan if n not in bigger and 'direct' not in n and n not in MACHINES): show(n, 'ui', 90 + i * 135, 1290 if n.startswith(('importer', 'exporter', 'cable')) else 1390)
+    out.append('<rect y="2360" width="2200" height="960" fill="#6d8078"/><rect y="2800" width="2200" height="60" fill="#8b6f52"/><rect y="3260" width="2200" height="60" fill="#8b6f52"/>')
+    for i, n in enumerate(MACHINES):
+        show(n, 'working_loop', 240 + i * 440, 2800, 13); show(n, 'off', 240 + i * 440, 3260); show(n, 'ui', 1950, 2520 + i * 200)
+    for i, n in enumerate(('exporter_direct_liquid', 'exporter_direct_gas')): show(n, 'on', 900 + i * 200, 2240)
+    show('smelter', 'place', 1950, 3500)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1660" viewBox="0 0 2200 3320">{"".join(out)}</svg>', 1100, 1660, target)
 
 
 if __name__ == '__main__':

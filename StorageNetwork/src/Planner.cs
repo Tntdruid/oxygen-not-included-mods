@@ -8,10 +8,15 @@ namespace StorageNetwork
     public sealed class Craft
     {
         public object Source;
+        /// <summary>The player wants another material for it. Never ordered, but what is already queued still counts.</summary>
+        public bool Barred;
         /// <summary>Kind and mass for one batch.</summary>
         public readonly Dictionary<int, float> Needs = new Dictionary<int, float>(), Gives = new Dictionary<int, float>();
 
-        /// <summary>Liquids and gases it takes. They come through the machine's own pipe, so the network neither has nor brings them.</summary>
+        /// <summary>
+        /// Liquids and gases it takes through the machine's own pipe, so the network neither has nor brings them. A machine
+        /// that gets them from the network has them in <see cref="Needs"/>.
+        /// </summary>
         public readonly HashSet<int> Piped = new HashSet<int>();
 
         public void Need(int kind, float mass, Form form)
@@ -38,11 +43,16 @@ namespace StorageNetwork
             Needs.TryGetValue(kind, out float needs);
             return gives - needs;
         }
+
+        /// <summary>How much of a kind comes out of each kilogram that goes in.</summary>
+        public float Yield(int kind) => Net(kind) / Math.Max(Network.Epsilon, Needs.Values.Sum());
     }
 
     public interface ICrafter
     {
         List<Craft> Crafts { get; }
+        /// <summary>Has power and is switched on.</summary>
+        bool Ready { get; }
         /// <summary>Batches ordered, with the one being made. Negative is "forever".</summary>
         int Queued(Craft craft);
         /// <summary>Ingredients that are already in the machine.</summary>
@@ -111,8 +121,14 @@ namespace StorageNetwork
         {
             foreach (ICrafter crafter in crafters)
                 foreach (Craft craft in crafter.Crafts)
-                    if (craft.Net(kind) > Epsilon) yield return (crafter, craft);
+                    if (!craft.Barred && craft.Net(kind) > Epsilon) yield return (crafter, craft);
         }
+
+        /// <summary>A crusher gets half the metal out of the ore that a smelter does, so it only gets ore when no smelter is running.</summary>
+        private static bool Wasteful(Craft craft, int kind, List<(ICrafter crafter, Craft craft)> makers) => makers.Exists(other =>
+            other.crafter.Ready && other.craft.Yield(kind) > craft.Yield(kind) * 1.01f
+            && other.craft.Piped.All(liquid => other.crafter.Holds(liquid) > Epsilon)
+            && craft.Needs.Count == other.craft.Needs.Count && craft.Needs.Keys.All(other.craft.Needs.ContainsKey));
 
         private int Possible(Craft craft)
         {
@@ -138,7 +154,8 @@ namespace StorageNetwork
             lacking = kind;
             // Of the same dish with water or with something else, the one whose liquid is in the machine. Then
             // the most plentiful ingredients first, so rare ones are spared, then the machine with the least to do.
-            var makers = Makers(kind).OrderByDescending(m => m.craft.Piped.All(liquid => m.crafter.Holds(liquid) > Epsilon))
+            var all = Makers(kind).ToList();
+            var makers = all.Where(m => !Wasteful(m.craft, kind, all)).OrderByDescending(m => m.craft.Piped.All(liquid => m.crafter.Holds(liquid) > Epsilon))
                 .ThenByDescending(m => Math.Min(Possible(m.craft), 1000))
                 .ThenBy(m => m.crafter.Crafts.Sum(c => Math.Abs(m.crafter.Queued(c)))).ToList();
             if (makers.Count == 0) return CraftState.NoRecipe;

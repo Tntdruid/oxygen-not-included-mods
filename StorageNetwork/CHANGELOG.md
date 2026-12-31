@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (2026-12-31)
+
+- New machines that work straight from the network, without duplicants, pipes, importers or exporters: Network Smelter, Network Crusher, Network Kitchen and Network Water Purifier (Polluted Water to Water).
+- Direct Liquid and Gas Exporter: built right on the pipe input of a building, and fill it from the drives without a pipe.
+- The list of what a building stores, takes or brings can be set on its blueprint, and follows with it when it is built.
+- Direct Liquid and Gas Importer: empty a reservoir five times as fast, 50 kg/s of liquid or 5 kg/s of gas.
+- The Autocrafter uses the new machines by itself, also with the liquids in their recipes.
+- Chosen Materials, a button on the new machines: the Autocrafter only uses the material marked in the recipe window, such as wood instead of coal for Refined Carbon.
+- The Autocrafter no longer sends ore to a crusher while a smelter that gets more metal out of it is running.
+
 ## 0.2.2 (2026-12-30)
 
 - Direct Liquid and Gas Importer: choose what to take out of a reservoir with several liquids or gases. The rest stays.

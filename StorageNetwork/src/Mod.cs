@@ -35,6 +35,9 @@ namespace StorageNetwork
         public const string TakesAnyGas = "Takes any gas (none chosen)";
         public const string NoneOfChosen = "None of the chosen in the building";
         public const string NoOutput = "Must stand on the pipe output of a building";
+        public const string NoInput = "Must stand on the pipe input of a building";
+        public const string BringsAsked = "Brings {0} (none chosen)";
+        public const string Unfit = "The building cannot use: {0}";
         public const string PipeEmpty = "Nothing in the pipe";
         public const string PipeFull = "Ready";
         public static string NoDriveFor(Form form) =>
@@ -69,11 +72,18 @@ namespace StorageNetwork
         public const string NoneCrafted = "Tick the items to keep in stock";
         public const string CraftTarget = "Keeps {0} in stock of each item";
         public const string CraftMachines = "Machines on the network: {0}";
-        public const string CraftHelp = "Put a Storage Importer on a machine";
+        public const string CraftHelp = "Build a network machine, or put a Storage Importer on another";
+        public const string ProductsWait = "Stopped: no room in the drives for the products";
+        public const string PurifyRecipe = "Filters Polluted Water into Water. Leaves some Polluted Dirt.";
         public const string CraftDone = "Everything is in stock";
         public const string CraftMaking = "making";
         public const string CraftNoMachine = "no machine";
         public const string CraftLacks = "lacks {0}";
+        public const string MarkedMaterial = "Chosen Materials";
+        public const string MarkedMaterialTooltip = "Let the Autocrafter use only the material that is marked in the window of each recipe. A recipe you have never opened may use any.";
+        public const string AnyMaterial = "Any Material";
+        public const string AnyMaterialTooltip = "Let the Autocrafter use the material there is most of.";
+        public const string UsesMarked = "Autocrafter uses only the marked materials";
         public const string CraftServed = "Works for the Autocrafter";
         public const string CraftTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKAUTOCRAFTER.TITLE";
         public const string CraftTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKAUTOCRAFTER.TOOLTIP";
@@ -265,7 +275,7 @@ namespace StorageNetwork
             go.AddOrGet<DiskDrive>().watts = Watts;
         }
 
-        public override void DoPostConfigureComplete(GameObject go) { }
+        public override void DoPostConfigureComplete(GameObject go) => FilterPlan.AddTo(go);
     }
 
     public class LargeDiskDriveConfig : DiskDriveConfig
@@ -336,6 +346,7 @@ namespace StorageNetwork
             // An empty or full pipe is normal here, so it gets no warning.
             if (go.TryGetComponent(out RequireInputs inputs)) inputs.requireConduitHasMass = false;
             if (go.TryGetComponent(out RequireOutputs outputs)) outputs.ignoreFullPipe = true;
+            FilterPlan.AddTo(go);
         }
     }
 
@@ -469,16 +480,21 @@ namespace StorageNetwork
             return def;
         }
 
-        protected static void Configure(GameObject go, Tag prefab_tag, Form form)
+        protected void Configure(GameObject go, Tag prefab_tag, Form form)
         {
             GeneratedBuildings.MakeBuildingAlwaysOperational(go);
             BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
-            AddStorage(go, form, Buffer(form));
+            AddStorage(go, form, Capacity(form));
             AddFilter(go);
             go.AddOrGet<CopyBuildingSettings>().copyGroupTag = prefab_tag;
             go.AddOrGet<ImporterConduit>().type = Pipe(form);
-            go.AddOrGet<DirectImporter>().form = form;
+            Add(go, form);
         }
+
+        /// <summary>It empties a tank five times as fast as a pipe: 50 kg/s of liquid, which is all the network takes, or 5 kg/s of gas.</summary>
+        protected virtual float Capacity(Form form) => 5f * Buffer(form);
+
+        protected virtual void Add(GameObject go, Form form) => go.AddOrGet<DirectImporter>().form = form;
 
         public override void DoPostConfigureComplete(GameObject go)
         {
@@ -507,13 +523,34 @@ namespace StorageNetwork
         public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, prefab_tag, Form.Gas);
     }
 
-    /// <summary>The game picks the picture of a pipe from its neighbours; a direct importer keeps its own.</summary>
+    public abstract class DirectExporterConfig : DirectImporterConfig
+    {
+        // The pipe cell it fills holds no more than an ordinary pipe.
+        protected override float Capacity(Form form) => Buffer(form);
+        protected override void Add(GameObject go, Form form) => go.AddOrGet<DirectExporter>().form = form;
+    }
+
+    public class DirectLiquidExporterConfig : DirectExporterConfig
+    {
+        public const string ID = "StorageNetworkDirectLiquidExporter";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_exporter_direct_liquid_kanim", Form.Liquid);
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, prefab_tag, Form.Liquid);
+    }
+
+    public class DirectGasExporterConfig : DirectExporterConfig
+    {
+        public const string ID = "StorageNetworkDirectGasExporter";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_exporter_direct_gas_kanim", Form.Gas);
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag) => Configure(go, prefab_tag, Form.Gas);
+    }
+
+    /// <summary>The game picks the picture of a pipe from its neighbours; a direct importer or exporter keeps its own.</summary>
     [HarmonyPatch(typeof(KAnimGraphTileVisualizer), nameof(KAnimGraphTileVisualizer.Refresh))]
     public static class DirectImporterPicturePatch
     {
         public static bool Prefix(KAnimGraphTileVisualizer __instance)
         {
-            if (!__instance.TryGetComponent(out DirectImporter _)) return true;
+            if (!__instance.TryGetComponent(out ImporterConduit _)) return true;
             if (__instance.connectionManager != null && !__instance.skipRefresh)
                 __instance.Connections = __instance.connectionManager.GetConnections(Grid.PosToCell(__instance), __instance.isPhysicalBuilding);
             return false;
@@ -615,7 +652,7 @@ namespace StorageNetwork
             AddPort(go);
         }
 
-        public override void DoPostConfigureComplete(GameObject go) { }
+        public override void DoPostConfigureComplete(GameObject go) => FilterPlan.AddTo(go);
     }
 
     public class TerminalConfig : PortConfig
@@ -698,7 +735,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter or terminal, and 20 W per drive (Large ones 40 W, Huge ones 80 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal or machine, and 20 W per drive (Large ones 40 W, Huge ones 80 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -737,6 +774,9 @@ namespace StorageNetwork
             ModStrings.AddBuilding(LiquidExporterConfig.ID, "Liquid Exporter",
                 "On tap.",
                 "Fills a liquid pipe with the chosen liquids from the Liquid Drives of a Storage Network. Several liquids share the pipe.");
+            ModStrings.AddBuilding(DirectLiquidExporterConfig.ID, "Direct Liquid Exporter",
+                "Straight from the tap.",
+                "Built right on the liquid input of a building. Fills it from the Liquid Drives of a Storage Network without a pipe. Brings the chosen liquids, or what the building asks for.");
             ModStrings.AddBuilding(GasImporterConfig.ID, "Gas Importer",
                 "Takes a deep breath.",
                 "Empties a gas pipe into the Gas Drives of a Storage Network.");
@@ -746,6 +786,9 @@ namespace StorageNetwork
             ModStrings.AddBuilding(GasExporterConfig.ID, "Gas Exporter",
                 "And exhale.",
                 "Fills a gas pipe with the chosen gases from the Gas Drives of a Storage Network. Several gases share the pipe.");
+            ModStrings.AddBuilding(DirectGasExporterConfig.ID, "Direct Gas Exporter",
+                "Breathe in. No, further.",
+                "Built right on the gas input of a building. Fills it from the Gas Drives of a Storage Network without a pipe. Brings the chosen gases, or what the building asks for.");
             Strings.Add(ModStrings.KeepTitleKey, "Keep Ready of Each Item");
             Strings.Add(ModStrings.KeepTooltipKey, "The terminal keeps this much of every chosen item ready for Duplicants.");
             ModStrings.AddBuilding(TerminalConfig.ID, "Storage Terminal",
@@ -763,7 +806,21 @@ namespace StorageNetwork
             ModStrings.AddBuilding(AutocrafterConfig.ID, "Autocrafter",
                 "It read the cookbook. All of them.",
                 "Keeps the chosen items in stock in a Storage Network by filling the queues of the machines, also for ingredients that have to be made first. "
-                + "A machine takes part when it has a Storage Importer for its products. A Storage Exporter without a filter brings the ingredients.");
+                + "The network's own machines take part by themselves, others when they have a Storage Importer for their products. A Storage Exporter without a filter brings the ingredients.");
+            ModStrings.AddBuilding(SmelterConfig.ID, "Network Smelter",
+                "Nobody has to stand next to it. Nobody wants to.",
+                "Makes the recipes of the Metal Refinery and the Kiln, without Duplicants and without coolant. Takes the ingredients from a Storage Network and puts the products back.");
+            ModStrings.AddBuilding(CrusherConfig.ID, "Network Crusher",
+                "It makes big problems into small ones.",
+                "Makes the recipes of the Rock Crusher without Duplicants. Takes the ingredients from a Storage Network and puts the products back.");
+            ModStrings.AddBuilding(KitchenConfig.ID, "Network Kitchen",
+                "The secret ingredient is cable.",
+                "Makes the recipes of the Microbe Musher, Electric Grill, Gas Range and Deep Fryer, without Duplicants, pipes or gas. Takes the ingredients, also water, "
+                + "from a Storage Network and puts the food back without germs.");
+            ModStrings.AddBuilding(PurifierConfig.ID, "Network Water Purifier",
+                "Do not ask where it has been.",
+                "Turns Polluted Water from the Liquid Drives of a Storage Network into Water, up to 10 kg/s, without pipes. Uses sand or another filter material from the Disk Drives, "
+                + "and leaves some Polluted Dirt there. Starts by itself.");
             ModStrings.AddBuilding(ImporterConfig.ID, "Storage Importer",
                 "What is yours is now the network's.",
                 "Built on top of a building, or in the floor or wall next to it, with a Storage Cable through it. Moves the chosen products and stored items, and items on the floor "
@@ -784,11 +841,22 @@ namespace StorageNetwork
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
-                LiquidDriveConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID,
-                GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID,
+                LiquidDriveConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
+                GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
             techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,
                 LargeLiquidDriveConfig.ID, HugeLiquidDriveConfig.ID, LargeGasDriveConfig.ID, HugeGasDriveConfig.ID });
+        }
+    }
+
+    /// <summary>The game only finds the layer of finished buildings, so copying from a blueprint would find nothing.</summary>
+    [HarmonyPatch(typeof(CopyBuildingSettings), nameof(CopyBuildingSettings.ResolveLayer))]
+    public static class CopyFromBlueprintPatch
+    {
+        public static void Postfix(GameObject sourceGameObject, ref ObjectLayer __result)
+        {
+            if (sourceGameObject.TryGetComponent(out FilterPlan _)) __result = sourceGameObject.GetComponent<Building>().Def.ObjectLayer;
         }
     }
 
@@ -796,7 +864,7 @@ namespace StorageNetwork
     [HarmonyPatch(typeof(TreeFilterable), "RefreshStatusItems")]
     public static class NoFilterWarningPatch
     {
-        public static bool Prefix(TreeFilterable __instance) => __instance.GetComponent<NetworkDevice>() == null;
+        public static bool Prefix(TreeFilterable __instance) => __instance.GetComponent<NetworkDevice>() == null && __instance.GetComponent<FilterPlan>() == null;
     }
 
     /// <summary>The filter list of ports and terminals shows what the network has, not what lies in the port itself.</summary>
@@ -805,6 +873,11 @@ namespace StorageNetwork
     {
         public static void Postfix(Tag tag, Storage ___storage, ref float __result)
         {
+            if (___storage != null && ___storage.TryGetComponent(out FilterPlan _))
+            {
+                __result = 0f; // the building materials
+                return;
+            }
             var port = ___storage == null ? null : ___storage.GetComponent<StoragePort>();
             Storage tank = port is DirectImporter direct ? direct.Tank : null;
             if (tank != null)

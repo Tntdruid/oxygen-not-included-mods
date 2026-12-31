@@ -103,6 +103,20 @@ namespace StorageNetwork
         public Group Group => net?.Find(this);
         protected bool Online { get { Group group = Group; return group != null && group.Online; } }
 
+        protected override void OnPrefabInit()
+        {
+            base.OnPrefabInit();
+            Subscribe((int)GameHashes.NewConstruction, OnBuilt);
+        }
+
+        /// <summary>Takes over what was chosen on the blueprint.</summary>
+        private void OnBuilt(object data)
+        {
+            var plan = (data as Component)?.GetComponent<FilterPlan>();
+            if (plan != null && plan.TryGetComponent(out TreeFilterable chosen) && chosen.AcceptedTags.Count > 0 && TryGetComponent(out TreeFilterable filter))
+                filter.UpdateFilters(new HashSet<Tag>(chosen.AcceptedTags));
+        }
+
         protected override void OnSpawn()
         {
             base.OnSpawn();
@@ -705,7 +719,7 @@ namespace StorageNetwork
         }
     }
 
-    /// <summary>The piece of ordinary pipe in a direct importer.</summary>
+    /// <summary>The piece of ordinary pipe in a direct importer or exporter.</summary>
     [SkipSaveFileSerialization]
     public class ImporterConduit : Conduit
     {
@@ -758,13 +772,16 @@ namespace StorageNetwork
             base.OnCleanUp();
         }
 
+        private bool Takes(Tag tag) => Accepted.Count == 0 || Accepted.Contains(tag);
+
         private void EmptyPipe(float dt)
         {
             float room = Storage.RemainingCapacity();
             if (room <= Network.Epsilon || !flow.HasConduit(Cell)) return;
-            if (Accepted.Count > 0)
+            Storage tank = Tank;
+            if (Accepted.Count > 0 || tank != null)
             {
-                TakeChosen(room);
+                TakeFromTank(tank, room);
                 return;
             }
             ConduitFlow.ConduitContents taken = flow.RemoveElement(Cell, room);
@@ -772,17 +789,17 @@ namespace StorageNetwork
         }
 
         /// <summary>
-        /// The tank decides itself what it sends into the pipe, and the wrong thing would block it. So what is chosen comes
-        /// straight from the tank, at the speed of a pipe, and the rest stays.
+        /// The tank decides itself what it sends into the pipe, and the wrong thing would block it. So what is chosen, or
+        /// everything, comes straight from the tank, faster than a pipe can carry it, and the rest stays.
         /// </summary>
-        private void TakeChosen(float room)
+        private void TakeFromTank(Storage tank, float room)
         {
             float speed = Mathf.Min(room, Storage.capacityKg / 2f);
             ConduitFlow.ConduitContents waiting = flow.GetContents(Cell);
             if (waiting.mass > 0f)
             {
                 Tag tag = ElementLoader.FindElementByHash(waiting.element).tag;
-                float wanted = Accepted.Contains(tag) ? Mathf.Min(speed, Network.Share(Storage.capacityKg / 2f, 1, Storage.GetMassAvailable(tag))) : 0f;
+                float wanted = Takes(tag) ? Mathf.Min(speed, Network.Share(Storage.capacityKg / 2f, 1, Storage.GetMassAvailable(tag))) : 0f;
                 if (wanted > 0f)
                 {
                     ConduitFlow.ConduitContents taken = flow.RemoveElement(Cell, wanted);
@@ -790,18 +807,16 @@ namespace StorageNetwork
                     speed -= taken.mass;
                 }
             }
-            Storage tank = Tank;
             if (tank == null || speed <= Network.Epsilon) return;
             var chosen = new List<Pickupable>();
             foreach (GameObject go in tank.items)
             {
                 var item = go == null ? null : go.GetComponent<Pickupable>();
-                if (item != null && item.PrimaryElement.Mass > Network.Epsilon && Accepted.Contains(item.KPrefabID.PrefabTag)) chosen.Add(item);
+                if (item != null && item.PrimaryElement.Mass > Network.Epsilon && Takes(item.KPrefabID.PrefabTag)) chosen.Add(item);
             }
-            float flowNow = speed;
             foreach (Pickupable item in chosen)
             {
-                float share = Mathf.Min(speed, Network.Share(flowNow, chosen.Count, Storage.GetMassAvailable(item.KPrefabID.PrefabTag)));
+                float share = Mathf.Min(speed, Network.Share(Storage.capacityKg / 2f, chosen.Count, Storage.GetMassAvailable(item.KPrefabID.PrefabTag)));
                 if (share > 0f) speed -= Goods.Move(item, Storage, share, share);
             }
         }
@@ -816,6 +831,9 @@ namespace StorageNetwork
 
         private static readonly SimHashes[] Nothing = { SimHashes.Vacuum };
         private ConduitDispenser output;
+
+        /// <summary>What it brings.</summary>
+        protected virtual HashSet<Tag> Goods => Accepted;
 
         protected override string Idle => reserve > 0f && Group != null && Surplus(Group.DrivesFor(Form)).Count == 0 ? ModStrings.NoSurplus : ModStrings.PipeFull;
         protected override bool NeedsBuilding => false;
@@ -837,8 +855,8 @@ namespace StorageNetwork
             if (source != null) reserve = source.reserve;
         }
 
-        private HashSet<Tag> Surplus(List<IDrive> drives) => reserve <= 0f ? Accepted
-            : new HashSet<Tag>(Accepted.Where(tag => drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag)) > reserve));
+        private HashSet<Tag> Surplus(List<IDrive> drives) => reserve <= 0f ? Goods
+            : new HashSet<Tag>(Goods.Where(tag => drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag)) > reserve));
 
         public string SliderTitleKey => ModStrings.ReserveTitleKey;
         public string SliderUnits => STRINGS.UI.UNITSUFFIXES.MASS.KILOGRAM;
@@ -853,6 +871,7 @@ namespace StorageNetwork
         /// <summary>What is no longer chosen goes back to the drives and not into the pipe. An empty list would mean everything.</summary>
         private void LimitOutput()
         {
+            if (output == null) return;
             var elements = new List<SimHashes>();
             foreach (Tag tag in Accepted)
             {
@@ -865,7 +884,7 @@ namespace StorageNetwork
         public List<IOffer> Offers()
         {
             var offers = new List<IOffer>();
-            Machine.CollectReturns(Storage, Accepted, offers);
+            Machine.CollectReturns(Storage, Goods, offers);
             return offers;
         }
 
@@ -878,6 +897,131 @@ namespace StorageNetwork
             // Several liquids or gases share the buffer, so they also share the pipe.
             if (kinds > 0) Machine.CollectRefills(Storage, surplus, Storage.capacityKg / kinds, drives, wishes);
             return wishes;
+        }
+    }
+
+    /// <summary>
+    /// Stands on the pipe input of a building and is itself the pipe there, see <see cref="DirectImporter"/>. Brings only what
+    /// the building can use, since the wrong liquid or gas damages it.
+    /// </summary>
+    public class DirectExporter : FluidExporter
+    {
+        private ConduitFlow flow;
+        private int last;
+
+        private ConduitType Pipe => form == Form.Liquid ? ConduitType.Liquid : ConduitType.Gas;
+
+        /// <summary>The finished building with an input here. An output would be blocked by what is put into it.</summary>
+        private BuildingComplete Target
+        {
+            get
+            {
+                GameObject go = Grid.Objects[Cell, (int)(form == Form.Liquid ? ObjectLayer.LiquidConduitConnection : ObjectLayer.GasConduitConnection)];
+                if (go == null || !go.TryGetComponent(out BuildingComplete building)) return null;
+                return building.Def.OutputConduitType == Pipe && building.GetUtilityOutputCell() == Cell ? null : building;
+            }
+        }
+
+        /// <summary>What the building asks for at this input, or "any".</summary>
+        private Tag Asked(BuildingComplete building)
+        {
+            if (building.Def.InputConduitType == Pipe && building.GetUtilityInputCell() == Cell)
+                foreach (ConduitConsumer consumer in building.GetComponents<ConduitConsumer>())
+                    if (consumer.conduitType == Pipe && !consumer.useSecondaryInput) return consumer.capacityTag;
+            return GameTags.Any;
+        }
+
+        protected override HashSet<Tag> Goods
+        {
+            get
+            {
+                var goods = new HashSet<Tag>();
+                BuildingComplete building = Target;
+                if (building == null) return goods;
+                Tag asked = Asked(building);
+                if (Accepted.Count > 0) goods.UnionWith(Accepted.Where(tag => asked == GameTags.Any || Suits(tag, asked)));
+                // "Any kind of water" is no choice: a sieve would get clean water too.
+                else if (ElementLoader.GetElement(asked) != null) goods.Add(asked);
+                return goods;
+            }
+        }
+
+        private static bool Suits(Tag tag, Tag asked)
+        {
+            Element element = ElementLoader.GetElement(tag);
+            return element != null && element.HasTag(asked);
+        }
+
+        protected override bool ChoiceIsOptional => Goods.Count > 0;
+
+        protected override string DescribeTarget()
+        {
+            BuildingComplete building = Target;
+            if (building == null) return ModStrings.NoInput;
+            HashSet<Tag> goods = Goods;
+            string text = string.Format(ModStrings.Target, building.GetProperName());
+            if (goods.Count > 0 && Accepted.Count == 0) text += "\n" + string.Format(ModStrings.BringsAsked, goods.First().ProperName());
+            List<string> unfit = Accepted.Where(tag => !goods.Contains(tag)).Select(tag => tag.ProperName()).ToList();
+            if (unfit.Count > 0) text += "\n" + string.Format(ModStrings.Unfit, string.Join(", ", unfit));
+            return text + (goods.Count > 0 ? "\n" + base.DescribeTarget() : "");
+        }
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            flow = Conduit.GetFlowManager(Pipe);
+            // Before the building looks into its input.
+            flow.AddConduitUpdater(FillPipe, ConduitFlowPriority.First - 1);
+        }
+
+        protected override void OnCleanUp()
+        {
+            flow?.RemoveConduitUpdater(FillPipe);
+            base.OnCleanUp();
+        }
+
+        private void FillPipe(float dt)
+        {
+            if (!flow.HasConduit(Cell)) return;
+            HashSet<Tag> goods = Goods;
+            ConduitFlow.ConduitContents left = flow.GetContents(Cell);
+            // What the building did not take goes back, so that it cannot block another kind, or is one it should not have.
+            if (left.mass > 0f && (goods.Count != 1 || !goods.Contains(ElementLoader.FindElementByHash(left.element).tag)))
+            {
+                ConduitFlow.ConduitContents taken = flow.RemoveElement(Cell, left.mass);
+                Storage.AddElement(taken.element, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount, do_disease_transfer: false);
+                left = flow.GetContents(Cell);
+            }
+            float room = Storage.capacityKg / 2f - left.mass;
+            if (room <= Network.Epsilon || !Online) return;
+            List<Tag> ready = goods.Where(tag => Storage.GetMassAvailable(tag) > Network.Epsilon).OrderBy(tag => tag.GetHash()).ToList();
+            last = Network.Next(ready.Select(tag => tag.GetHash()).ToList(), last);
+            foreach (Tag tag in ready)
+            {
+                if (tag.GetHash() != last) continue;
+                Storage.ConsumeAndGetDisease(tag, Mathf.Min(room, Storage.GetMassAvailable(tag)), out float mass, out Klei.SimUtil.DiseaseInfo germs, out float temperature);
+                if (mass > 0f) flow.AddElement(Cell, ElementLoader.GetElement(tag).id, mass, temperature, germs.idx, germs.count);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Marks a blueprint that has the filter list of the finished building.</summary>
+    public class FilterPlan : KMonoBehaviour
+    {
+        public static void AddTo(GameObject complete)
+        {
+            if (!complete.TryGetComponent(out TreeFilterable _)) return;
+            GameObject blueprint = complete.GetComponent<Building>().Def.BuildingUnderConstruction;
+            // The list reads its categories here. The storage itself still only holds the building materials.
+            blueprint.AddOrGet<Storage>().storageFilters = complete.GetComponent<Storage>().storageFilters;
+            var filter = blueprint.AddOrGet<TreeFilterable>();
+            filter.tintOnNoFiltersSet = false;
+            // Otherwise the materials that are brought would be thrown out, or ticked.
+            filter.dropIncorrectOnFilterChange = false;
+            filter.autoSelectStoredOnLoad = false;
+            blueprint.AddOrGet<CopyBuildingSettings>().copyGroupTag = complete.GetComponent<CopyBuildingSettings>().copyGroupTag;
+            blueprint.AddOrGet<FilterPlan>();
         }
     }
 }

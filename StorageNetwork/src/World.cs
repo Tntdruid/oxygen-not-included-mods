@@ -191,6 +191,18 @@ namespace StorageNetwork
         {
             var offers = new List<IOffer>();
             CollectOffers(cell, products, offers);
+            return Sum(offers);
+        }
+
+        public static Dictionary<int, float> Contents(Storage storage)
+        {
+            var offers = new List<IOffer>();
+            CollectStored(storage, offers);
+            return Sum(offers);
+        }
+
+        private static Dictionary<int, float> Sum(List<IOffer> offers)
+        {
             var sums = new Dictionary<int, float>();
             foreach (IOffer offer in offers)
             {
@@ -250,7 +262,8 @@ namespace StorageNetwork
         {
             float mass = 0f;
             foreach (IDrive drive in group.Drives) mass += ((Drive)drive).Storage.GetMassAvailable(tag);
-            foreach (IPort port in group.Ports) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
+            // What a machine holds is on its way to become something else.
+            foreach (IPort port in group.Ports) if (!(port is NetworkMachine)) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
             return mass;
         }
 
@@ -297,6 +310,35 @@ namespace StorageNetwork
             return storages;
         }
 
+        /// <summary>What a machine lacks for its queue.</summary>
+        /// <param name="accepted">What may be brought, or null for anything.</param>
+        public static void CollectIngredients(ComplexFabricator fabricator, HashSet<Tag> accepted, List<IWish> wishes)
+        {
+            var missing = new Dictionary<Tag, float>();
+            foreach (ComplexRecipe recipe in fabricator.GetRecipes())
+            {
+                int count = fabricator.GetRecipePrefetchCount(recipe);
+                if (count <= 0) continue;
+                foreach (ComplexRecipe.RecipeElement ingredient in recipe.ingredients)
+                {
+                    missing.TryGetValue(ingredient.material, out float units);
+                    missing[ingredient.material] = units + ingredient.amount * count;
+                }
+            }
+            foreach (KeyValuePair<Tag, float> need in missing)
+            {
+                float units = need.Value - fabricator.inStorage.GetAmountAvailable(need.Key);
+                if (units < PICKUPABLETUNING.MINIMUM_PICKABLE_AMOUNT) continue;
+                wishes.Add(new Wish(fabricator.inStorage, need.Key, units * FetchChore.GetMassPerUnit(need.Key), accepted,
+                    fabricator.ForbiddenTags, () =>
+                    {
+                        // Duplicants already on their way would bring the same again. What is still missing is ordered anew.
+                        CancelFetches(fabricator);
+                        fabricator.SetQueueDirty();
+                    }));
+            }
+        }
+
         public static void CollectWishes(int cell, HashSet<Tag> accepted, List<IWish> wishes)
         {
             BuildingComplete building = At(cell);
@@ -307,29 +349,7 @@ namespace StorageNetwork
             if (fabricator != null)
             {
                 machine = true;
-                var missing = new Dictionary<Tag, float>();
-                foreach (ComplexRecipe recipe in fabricator.GetRecipes())
-                {
-                    int count = fabricator.GetRecipePrefetchCount(recipe);
-                    if (count <= 0) continue;
-                    foreach (ComplexRecipe.RecipeElement ingredient in recipe.ingredients)
-                    {
-                        missing.TryGetValue(ingredient.material, out float units);
-                        missing[ingredient.material] = units + ingredient.amount * count;
-                    }
-                }
-                foreach (KeyValuePair<Tag, float> need in missing)
-                {
-                    float units = need.Value - fabricator.inStorage.GetAmountAvailable(need.Key);
-                    if (units < PICKUPABLETUNING.MINIMUM_PICKABLE_AMOUNT) continue;
-                    wishes.Add(new Wish(fabricator.inStorage, need.Key, units * FetchChore.GetMassPerUnit(need.Key), accepted,
-                        fabricator.ForbiddenTags, () =>
-                        {
-                            // Duplicants already on their way would bring the same again. What is still missing is ordered anew.
-                            CancelFetches(fabricator);
-                            fabricator.SetQueueDirty();
-                        }));
-                }
+                CollectIngredients(fabricator, accepted, wishes);
             }
 
             foreach (ManualDeliveryKG delivery in building.GetComponents<ManualDeliveryKG>())
@@ -369,11 +389,14 @@ namespace StorageNetwork
         {
             private readonly Pickupable item;
             public int Kind { get; }
+            public Form Form { get; }
 
             public Offer(Pickupable item)
             {
                 this.item = item;
                 Kind = item.KPrefabID.PrefabTag.GetHash();
+                Element element = item.PrimaryElement.Element;
+                Form = element.IsLiquid ? Form.Liquid : element.IsGas ? Form.Gas : Form.Solid;
             }
 
             public float Mass => item.PrimaryElement.Mass;
@@ -397,12 +420,14 @@ namespace StorageNetwork
             private readonly Tag[] forbidden;
             private readonly System.Action delivered;
             public float Mass { get; }
+            public Form Form { get; }
 
             public Wish(Storage target, Tag tag, float mass, HashSet<Tag> accepted, Tag[] forbidden, System.Action delivered)
             {
                 this.target = target;
                 this.tag = tag;
                 Mass = mass;
+                Form = tag.IsValid ? FormOf(tag) : Form.Solid;
                 this.accepted = accepted;
                 this.forbidden = forbidden;
                 this.delivered = delivered;
@@ -416,7 +441,7 @@ namespace StorageNetwork
                 {
                     if (i >= items.Count || items[i] == null) continue;
                     var item = items[i].GetComponent<Pickupable>();
-                    if (item == null || !accepted.Contains(item.KPrefabID.PrefabTag)) continue;
+                    if (item == null || (accepted != null && !accepted.Contains(item.KPrefabID.PrefabTag))) continue;
                     if (tag.IsValid && !item.KPrefabID.HasTag(tag)) continue;
                     if (forbidden != null && item.KPrefabID.HasAnyTags(forbidden)) continue;
                     moved += Goods.Move(item, target, limit - moved, budget - moved);

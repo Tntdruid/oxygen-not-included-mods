@@ -41,6 +41,7 @@ namespace StorageNetwork
     public interface IOffer
     {
         int Kind { get; }
+        Form Form { get; }
         /// <summary>Moves at most <paramref name="limit"/> kg, see <see cref="Network.Portion"/>. Returns the moved mass.</summary>
         float MoveTo(IDrive drive, float limit, float budget);
         /// <summary>Deletes at most <paramref name="budget"/> kg for good. Returns the deleted mass.</summary>
@@ -51,6 +52,7 @@ namespace StorageNetwork
     public interface IWish
     {
         float Mass { get; }
+        Form Form { get; }
         float TakeFrom(IDrive drive, float limit, float budget);
     }
 
@@ -58,6 +60,7 @@ namespace StorageNetwork
     {
         /// <summary>Higher goes first when goods or space are scarce.</summary>
         int Priority { get; }
+        /// <summary>What it cannot do without. A machine can move goods of other forms too.</summary>
         Form Form { get; }
         PortState State { get; set; }
     }
@@ -199,7 +202,7 @@ namespace StorageNetwork
                     foreach (IDrive drive in group.Drives)
                     {
                         List<IOffer> misplaced = drive.Misplaced();
-                        if (misplaced.Count > 0) Distribute(group.DrivesFor(drive.Form), misplaced);
+                        if (misplaced.Count > 0) Distribute(group.Drives, misplaced);
                     }
                 int count = group.Ports.Count;
                 if (count == 0) continue;
@@ -207,14 +210,13 @@ namespace StorageNetwork
                 int first = turn % count;
                 foreach (IPort port in group.Ports.Skip(first).Concat(group.Ports.Take(first)).OrderByDescending(p => p.Priority).ToList())
                 {
-                    List<IDrive> drives = group.DrivesFor(port.Form);
                     if (!online) port.State = PortState.Offline;
-                    else if (drives.Count == 0) port.State = PortState.NoDrive;
+                    else if (group.DrivesFor(port.Form).Count == 0) port.State = PortState.NoDrive;
                     else
                     {
                         // A terminal is both: it hands back what is no longer chosen, then takes what it needs.
-                        PortState given = port is IImporter importer ? Import(drives, importer) : PortState.Idle;
-                        PortState taken = port is IExporter exporter ? Export(drives, exporter) : PortState.Idle;
+                        PortState given = port is IImporter importer ? Import(group.Drives, importer) : PortState.Idle;
+                        PortState taken = port is IExporter exporter ? Export(group.Drives, exporter) : PortState.Idle;
                         port.State = given == PortState.Working || taken == PortState.Idle ? given : taken;
                     }
                 }
@@ -234,7 +236,7 @@ namespace StorageNetwork
             foreach (IOffer offer in offers)
             {
                 // Among equal priorities the drives that already hold the item come first, so it stays in one pile.
-                List<IDrive> willing = all.FindAll(d => d.Wants(offer.Kind) > 0);
+                List<IDrive> willing = all.FindAll(d => d.Form == offer.Form && d.Wants(offer.Kind) > 0);
                 refused &= willing.Count == 0;
                 foreach (IDrive drive in willing.Where(d => d.Free > Epsilon).OrderByDescending(d => d.Priority)
                     .ThenByDescending(d => d.Wants(offer.Kind)).ThenByDescending(d => d.Has(offer.Kind)).ToList())
@@ -263,6 +265,7 @@ namespace StorageNetwork
                 {
                     if (budget <= Epsilon) return PortState.Working;
                     if (missing <= Epsilon) break;
+                    if (drive.Form != wish.Form) continue;
                     float moved = wish.TakeFrom(drive, missing, budget);
                     budget -= moved;
                     missing -= moved;
@@ -290,6 +293,14 @@ namespace StorageNetwork
         /// for then fills only its own part, and the others keep moving.
         /// </summary>
         public static float Share(float flow, int kinds, float waiting) => Math.Max(0f, flow / Math.Max(1, kinds) - waiting);
+
+        /// <summary>The kind whose turn it is when several share a pipe: the one after the last. 0 when there are none.</summary>
+        public static int Next(IReadOnlyList<int> kinds, int last)
+        {
+            if (kinds.Count == 0) return 0;
+            for (int i = 0; i < kinds.Count; i++) if (kinds[i] == last) return kinds[(i + 1) % kinds.Count];
+            return kinds[0];
+        }
 
         /// <summary>The names, at most three, that a misspelled search is closest to. Empty when nothing is close.</summary>
         public static List<string> Closest(string search, IEnumerable<string> names)
