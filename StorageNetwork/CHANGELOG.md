@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 (2026-12-31)
+
+- Storage Terminal: "Accept Deliveries" makes duplicants bring everything that lies loose, also bottles of liquid and gas, and the network puts it in the right drives. Off to begin with.
+
 ## 0.8.0 (2026-12-31)
 
 - Network Sensor: sends an automation signal by how much the network holds of the chosen items, liquids or gases, with a low and a high limit as on a Smart Battery. Starts and stops anything with an automation port, such as a Network Oil Well.

@@ -62,6 +62,12 @@ namespace StorageNetwork
         public const string Skims = "Washing out {0} of Carbon Dioxide";
         public const string NoCarbon = "No Carbon Dioxide nearby";
         public const string SkimmerTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSKIMMER.TOOLTIP";
+        public const string AcceptDeliveries = "Accept Deliveries";
+        public const string AcceptDeliveriesTooltip = "Duplicants bring everything that lies loose, also bottles, and the network puts it in the right drives.\n\nThey leave eggs, suits and clothes, and what is in other storages.";
+        public const string StopDeliveries = "Stop Deliveries";
+        public const string StopDeliveriesTooltip = "Duplicants no longer bring loose items here. They can still pick up what is kept ready.";
+        public const string TakesDeliveries = "Duplicants bring loose items here";
+        public const string NoRoomForDeliveries = "No room in the drives for deliveries";
         public const string NothingCounted = "Choose what to count";
         public const string Counted = "In the network: {0}";
         public const string GreenUntil = "Green Signal until {0}";
@@ -795,6 +801,14 @@ namespace StorageNetwork
             storage.allowItemRemoval = true;
             storage.showCapacityStatusItem = true;
             go.GetComponent<CopyBuildingSettings>().copyGroupTag = new Tag(ID);
+            // After the first, which the filter list and older saves belong to.
+            var inbox = go.AddComponent<Storage>();
+            inbox.capacityKg = Deliveries.Capacity;
+            inbox.showInUI = true;
+            inbox.showDescriptor = false;
+            inbox.allowItemRemoval = false;
+            inbox.allowSettingOnlyFetchMarkedItems = false;
+            inbox.SetDefaultStoredItemModifiers(Storage.StandardSealedStorage);
         }
 
         protected override bool OnFloor => true;
@@ -938,7 +952,7 @@ namespace StorageNetwork
             ModStrings.AddBuilding(TerminalConfig.ID, "Storage Terminal",
                 "Ask, and it shall be dispensed.",
                 "Pick-up point for a Storage Network. Its list shows and searches everything in the network, also liquids and gases, which come in bottles. Keeps the chosen items "
-                + "ready for Duplicants and Auto-Sweepers, and sends back what is no longer chosen.");
+                + "ready for Duplicants and Auto-Sweepers, and sends back what is no longer chosen. Can also take in everything that lies loose, bottles too.");
             Strings.Add(ModStrings.LinkTitleKey, "Channel");
             Strings.Add(ModStrings.LinkTooltipKey, "All powered Network Links on the same channel make one network, also between planetoids.");
             ModStrings.AddBuilding(LinkConfig.ID, "Network Link",
@@ -1180,6 +1194,11 @@ namespace StorageNetwork
         public static void Postfix(Pickupable pickup, FetchChore chore, ref bool __result)
         {
             if (!__result || pickup.storage == null) return;
+            if (chore.destination != null && Deliveries.IsInbox(chore.destination))
+            {
+                __result = Deliveries.MayFetch(pickup);
+                return;
+            }
             Drive drive = Drive.Of(pickup.storage);
             if (drive == null) return;
             // Not the method's own destination: that is sometimes the hands of the duplicant.

@@ -312,11 +312,17 @@ namespace StorageNetwork
 
     /// <summary>Holds the chosen items ready for duplicants. Its filter list shows what the whole network has.</summary>
     [SerializationConfig(MemberSerialization.OptIn)]
-    public class StorageTerminal : StoragePort, IImporter, IExporter, ISingleSliderControl
+    public class StorageTerminal : StoragePort, IImporter, IExporter, ISingleSliderControl, ISim4000ms
     {
         private const float MinKeep = 1f, MaxKeep = 1000f;
 
         [Serialize] private float keep = 100f;
+        /// <summary>Duplicants bring what lies loose.</summary>
+        [Serialize] private bool takesDeliveries;
+
+        private Deliveries deliveries;
+        /// <summary>Where they put it, apart from what is kept ready.</summary>
+        public Storage Inbox { get; private set; }
 
         protected override string Idle => string.Format(ModStrings.Keeping, GameUtil.GetFormattedMass(keep));
         protected override bool NeedsBuilding => false;
@@ -324,27 +330,51 @@ namespace StorageNetwork
         protected override void OnSpawn()
         {
             keep = Mathf.Clamp(keep, MinKeep, MaxKeep);
+            Inbox = GetComponents<Storage>().FirstOrDefault(storage => storage != Storage);
+            deliveries = new Deliveries(Inbox);
             Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+            Subscribe((int)GameHashes.RefreshUserMenu, OnMenu);
             base.OnSpawn();
         }
+
+        protected override void OnCleanUp()
+        {
+            deliveries?.Stop();
+            base.OnCleanUp();
+        }
+
+        public void Sim4000ms(float dt) => deliveries.Update(Group, takesDeliveries);
+
+        private void OnMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            "action_switch_toggle", takesDeliveries ? ModStrings.StopDeliveries : ModStrings.AcceptDeliveries, () =>
+            {
+                takesDeliveries = !takesDeliveries;
+                deliveries.Update(Group, takesDeliveries);
+            }, Action.NumActions, null, null, null, takesDeliveries ? ModStrings.StopDeliveriesTooltip : ModStrings.AcceptDeliveriesTooltip));
 
         private void OnCopySettings(object data)
         {
             var source = (data as GameObject)?.GetComponent<StorageTerminal>();
-            if (source != null) keep = source.keep;
+            if (source == null) return;
+            keep = source.keep;
+            takesDeliveries = source.takesDeliveries;
+            deliveries.Update(Group, takesDeliveries);
         }
 
         protected override void Refresh()
         {
             base.Refresh();
             ShareId(Storage);
+            ShareId(Inbox);
         }
 
-        protected override string DescribeTarget() => ModStrings.TerminalTarget;
+        protected override string DescribeTarget() => ModStrings.TerminalTarget
+            + (!takesDeliveries || !Online ? "" : "\n" + (deliveries.Open ? ModStrings.TakesDeliveries : ModStrings.NoRoomForDeliveries));
 
         public List<IOffer> Offers()
         {
             var offers = new List<IOffer>();
+            Machine.CollectStored(Inbox, offers);
             Machine.CollectReturns(Storage, Accepted, offers);
             return offers;
         }

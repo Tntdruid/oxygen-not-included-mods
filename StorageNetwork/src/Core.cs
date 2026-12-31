@@ -142,6 +142,12 @@ namespace StorageNetwork
 
     public sealed class Network
     {
+        /// <summary>
+        /// Whether duplicants may bring something, by the room in the drives that take it. It takes more room to begin than to
+        /// go on: every change calls off the errands under way.
+        /// </summary>
+        public static bool Welcomes(bool before, float room) => room > (before ? 200f : 2000f);
+
         /// <summary>Whether a sensor wants more: from the lower limit and until the upper one is reached.</summary>
         public static bool Filling(bool before, float mass, float low, float high) => before ? mass < Math.Max(low, high) : mass <= low && mass < Math.Max(low, high);
 

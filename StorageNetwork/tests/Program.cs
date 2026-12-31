@@ -54,6 +54,10 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("the skimmer never takes more gas than it has water for", Near(CarbonWash.Request(1, 1), 0.3) && CarbonWash.Request(0, 1) == 0);
 }
 {
+    Check("deliveries wait until there is room for a good load", !Network.Welcomes(false, 1000) && Network.Welcomes(false, 3000));
+    Check("deliveries go on until there is nearly no room", Network.Welcomes(true, 1000) && !Network.Welcomes(true, 100));
+}
+{
     Check("a sensor starts at the low limit", Network.Filling(false, 5, 5, 20) && !Network.Filling(false, 6, 5, 20));
     Check("a sensor goes on until the high limit", Network.Filling(true, 19, 5, 20) && !Network.Filling(true, 20, 5, 20));
     Check("a sensor with equal limits does not flicker at the limit", !Network.Filling(false, 5, 5, 5) && !Network.Filling(true, 5, 5, 5) && Network.Filling(false, 4, 5, 5));
