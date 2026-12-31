@@ -164,6 +164,79 @@ namespace MultiPipe
                 status = new StatusItem("MultiPipeContents", "", "", "", StatusItem.IconType.Info, NotificationType.Neutral,
                     false, OverlayModes.None.ID, 129022, false, (text, data) => ((MultiPipe)data).Describe());
             GetComponent<KSelectable>().AddStatusItem(status, this);
+            Subscribe((int)GameHashes.RefreshUserMenu, OnRefreshUserMenu);
+        }
+
+        private List<List<Node>> smaller = new List<List<Node>>();
+        private float searched = -1f;
+        private int shown;
+
+        /// <summary>Looked up at most once a second, since the status is drawn all the time and a network can be long.</summary>
+        private List<List<Node>> Smaller()
+        {
+            if (searched >= 0f && Time.unscaledTime - searched < 1f) return smaller;
+            searched = Time.unscaledTime;
+            return smaller = node == null ? new List<List<Node>>() : world.Net.Smaller(node);
+        }
+
+        /// <summary>Those that have not been ordered in another size yet.</summary>
+        private List<int> Upgradable(BuildingDef def)
+        {
+            var cells = new List<int>();
+            foreach (List<Node> stretch in Smaller())
+                foreach (Node small in stretch)
+                    if (!def.IsReplacementLayerOccupied(small.Cell)) cells.Add(small.Cell);
+            return cells;
+        }
+
+        private void OnRefreshUserMenu(object data)
+        {
+            searched = -1f;
+            int places = Smaller().Count;
+            if (places == 0) return;
+            Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo("action_follow_cam", ModStrings.ShowSmaller, ShowNext,
+                Action.NumActions, null, null, null, string.Format(ModStrings.ShowSmallerTooltip, places)));
+            BuildingDef def = GetComponent<Building>().Def;
+            int count = Upgradable(def).Count;
+            if (count == 0) return;
+            Element element = GetComponent<PrimaryElement>().Element;
+            Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo("action_repair", ModStrings.Upgrade, Upgrade,
+                Action.NumActions, null, null, null, string.Format(ModStrings.UpgradeTooltip, count, this.GetProperName(),
+                    GameUtil.GetFormattedMass(count * def.Mass[0]), element.name)));
+        }
+
+        /// <summary>Moves the camera to one place after the other. This pipe stays selected, so the button stays too.</summary>
+        private void ShowNext()
+        {
+            List<List<Node>> places = Smaller();
+            if (places.Count == 0) return;
+            int index = shown++ % places.Count;
+            List<Node> stretch = places[index];
+            int cell = stretch[0].Cell;
+            GameUtil.FocusCamera(cell);
+            GameObject go = Grid.Objects[cell, (int)PipeKind.Of(type).Layer];
+            if (go != null)
+                PopFXManager.Instance.SpawnFX(PopFXManager.Instance.sprite_Building,
+                    string.Format(ModStrings.SmallerHere, index + 1, places.Count, stretch.Count), go.transform, 5f);
+        }
+
+        /// <summary>Orders this size, in the same material, on top of all the smaller pipes, just as when the player drags it over them.</summary>
+        private void Upgrade()
+        {
+            searched = -1f;
+            BuildingDef def = GetComponent<Building>().Def;
+            var material = new List<Tag> { GetComponent<PrimaryElement>().Element.tag };
+            foreach (int cell in Upgradable(def))
+            {
+                GameObject old = def.GetReplacementCandidate(cell);
+                if (old == null || !def.CanReplace(old)) continue;
+                GameObject blueprint = def.TryReplaceTile(def.BuildingPreview, Grid.CellToPosCBC(cell, Grid.SceneLayer.Building), Orientation.Neutral, material);
+                if (blueprint == null) continue;
+                Grid.Objects[cell, (int)def.ReplacementLayer] = blueprint;
+                if (PlanScreen.Instance != null && blueprint.TryGetComponent(out Prioritizable priority))
+                    priority.SetMasterPriority(PlanScreen.Instance.GetBuildingPriority());
+            }
+            Game.Instance.userMenu.Refresh(gameObject);
         }
 
         /// <summary>Another size has been built on top of this pipe: it takes over the content.</summary>
@@ -214,8 +287,11 @@ namespace MultiPipe
                 if (pool != null) flow = Mathf.Min(flow, pool.Flow);
                 text += PipeWorld.ChannelName(c) + ": " + PipeWorld.Describe(pool == null ? Fluid.Empty : pool.Content) + "\n";
             }
-            return text + string.Format(flow < size ? ModStrings.LimitedFlow : ModStrings.Flow,
-                GameUtil.GetFormattedMass(flow, GameUtil.TimeSlice.PerSecond));
+            text += string.Format(ModStrings.Flow, GameUtil.GetFormattedMass(flow, GameUtil.TimeSlice.PerSecond));
+            if (flow >= size) return text;
+            int count = 0;
+            foreach (List<Node> stretch in Smaller()) count += stretch.Count;
+            return text + "\n" + string.Format(ModStrings.LimitedFlow, count);
         }
 
         [OnSerializing]

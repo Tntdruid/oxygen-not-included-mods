@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-31)
+
+- Find Small Pipe, a button on a pipe that is held back: moves the camera to the smaller pipes on the line, one place after the other.
+- Upgrade Small Pipes: orders the size of the selected pipe on top of all smaller ones on the line at once. The contents stay.
+- The status tells how many smaller pipes hold a pipe back.
+
 ## 0.2.0 (2026-12-31)
 
 - Connector for liquid and gas: built directly on the input or output of a building, so it needs no ordinary pipe. It finds the direction by itself, also on the ports of buildings from other mods.

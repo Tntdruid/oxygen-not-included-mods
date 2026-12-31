@@ -22,6 +22,7 @@ Pick the channel by selecting the input, output or connector, also while it is s
 - Liquid and gas Multi-Pipes are separate, and can cross in the same cell. Both can share a cell with ordinary pipes, wires and buildings.
 - An output never gives an ordinary pipe more than it has room for. To use a flow of 40 kg/s, build four inputs and four outputs on the channel.
 - Another size can be built on top of a pipe. The contents stay.
+- When smaller pipes hold a line back, select a larger one: "Find Small Pipe" moves the camera to each place with a smaller pipe, and "Upgrade Small Pipes" orders the larger size on top of all of them at once.
 - A channel is one shared tank: the contents are available everywhere in the pipe at once. Each pipe has room for one second of flow.
 - A channel holds one liquid or gas at a time. Another one waits outside until the channel is empty.
 - The contents do not exchange heat with the surroundings.

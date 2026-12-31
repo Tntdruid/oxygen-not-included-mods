@@ -253,6 +253,17 @@ float Total(Network net, int length, int element) => Enumerable.Range(0, length)
     b.Give(new Fluid(Oil, 1, 300)); net.Step(ports);
     Check("without a free channel it waits and mixes nothing", Near(b.Pipe.Mass, 1) && Near(Total(net, 4, Oil), 0));
 }
+{
+    // Large pipes, with a stretch of two smaller ones at 3 and 4 and a single one at 8.
+    var net = Line(10, null, i => i == 3 || i == 4 || i == 8 ? 10 : 20);
+    string Found(int from) => string.Join(" ", net.Smaller(net.Find(from)).Select(s => string.Join(",", s.Select(n => n.Cell))));
+    Check("the smaller pipes are found in stretches, the nearest first", Found(0) == "3,4 8" && Found(9) == "8 4,3");
+    Check("a small pipe is not held back by its equals", Found(3) == "");
+    net.Remove(net.Find(6));
+    Check("a gap in the pipe ends the search", Found(0) == "3,4" && Found(9) == "8");
+    net.Remove(net.Find(3)); net.Add(new Node(3, 40, null)); net.Remove(net.Find(4)); net.Add(new Node(4, 20, null));
+    Check("larger pipes in their place end it", Found(0) == "" && Near(net.GetPool(0, 0).Flow, 20));
+}
 Console.WriteLine(failed == 0 ? "All tests passed" : failed + " failed");
 return failed;
 

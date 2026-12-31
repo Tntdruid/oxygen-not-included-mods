@@ -28,7 +28,12 @@ namespace MultiPipe
         public const string SortWrongWay = "Sorting only works where a building delivers: pick a channel";
         public const string PickChannel = "Closed: pick a channel";
         public const string Flow = "Flow: {0} per channel";
-        public const string LimitedFlow = "Flow: {0} per channel, held back by a smaller pipe";
+        public const string LimitedFlow = "Held back by smaller pipes: {0}";
+        public const string ShowSmaller = "Find Small Pipe";
+        public const string ShowSmallerTooltip = "Smaller pipes on this line hold back its flow. Moves the camera to the nearest place with one, and to the next each time.\n\nPlaces: {0}";
+        public const string SmallerHere = "Place {0} of {1}, smaller pipes: {2}";
+        public const string Upgrade = "Upgrade Small Pipes";
+        public const string UpgradeTooltip = "Order a {1} on top of every smaller pipe on this line. Their contents stay.\n\nPipes: {0}\nNeeds {2} of {3}\n\nUndo it with the Cancel tool.";
         public const string Empty = "empty";
         public const string NoMultiPipe = "not connected, build a Multi-Pipe in this cell";
         public const string NoBuilding = "no pipe connection of a building in this cell";

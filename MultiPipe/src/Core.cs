@@ -241,6 +241,48 @@ namespace MultiPipe
             return Find(cell)?.Pools[channel];
         }
 
+        /// <summary>
+        /// The smaller pipes that hold this one back, in stretches of joined pipes, the nearest first. Only looks where one
+        /// of its channels leads.
+        /// </summary>
+        public List<List<Node>> Smaller(Node start)
+        {
+            Rebuild();
+            var stretches = new List<List<Node>>();
+            var seen = new HashSet<Node> { start };
+            var queue = new Queue<Node>();
+            queue.Enqueue(start);
+            var small = new List<Node>();
+            while (queue.Count > 0)
+            {
+                Node node = queue.Dequeue();
+                if (node.Size < start.Size) small.Add(node);
+                foreach (int cell in neighbours(node.Cell))
+                    if (nodes.TryGetValue(cell, out Node other) && !seen.Contains(other) && Shares(start, other))
+                    {
+                        seen.Add(other);
+                        queue.Enqueue(other);
+                    }
+            }
+            var left = new HashSet<Node>(small);
+            foreach (Node first in small)
+            {
+                if (!left.Remove(first)) continue;
+                var stretch = new List<Node> { first };
+                for (int i = 0; i < stretch.Count; i++)
+                    foreach (int cell in neighbours(stretch[i].Cell))
+                        if (nodes.TryGetValue(cell, out Node other) && left.Remove(other)) stretch.Add(other);
+                stretches.Add(stretch);
+            }
+            return stretches;
+        }
+
+        private static bool Shares(Node a, Node b)
+        {
+            for (int c = 0; c < Channels; c++) if (a.Pools[c] == b.Pools[c]) return true;
+            return false;
+        }
+
         private void Rebuild()
         {
             if (!dirty) return;
