@@ -1,6 +1,6 @@
 # Multi-Pipe (Oxygen Not Included)
 
-One pipe with four separate channels (red, blue, green, yellow), each with its own liquid or gas.
+One pipe with four separate channels (red, blue, green, yellow), each with its own liquid or gas. Get it on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3867040461), or from the releases here.
 
 | Size | Liquid per channel | Gas per channel | Material | Research (liquid / gas) |
 |---|---|---|---|---|
