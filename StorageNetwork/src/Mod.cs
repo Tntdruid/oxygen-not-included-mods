@@ -45,6 +45,43 @@ namespace StorageNetwork
         public const string SandReserved = "Stopped: not more than {0} of any filter material in the drives";
         public const string ClayWaits = "Stopped: no room in the drives for the clay";
         public const string SandTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSAND.TOOLTIP";
+        public const string MakesOxygen = "Making {0} of Oxygen";
+        public const string MakesOxygenHere = "Making {0} of Oxygen for the Gas Drives";
+        public const string OxygenWaits = "Stopped: no room in the Gas Drives for the Oxygen";
+        public const string SwitchedOff = "Stopped: switched off";
+        public const string OxygenToNetwork = "Oxygen to Network";
+        public const string OxygenToNetworkTooltip = "Put the Oxygen in the Gas Drives, for example for suit docks, instead of letting it out into the room.";
+        public const string OxygenToRoom = "Oxygen to Room";
+        public const string OxygenToRoomTooltip = "Let the Oxygen out into the room for Duplicants to breathe.";
+        public const string DirtyWaits = "Stopped: no room in the drives for the Polluted Water";
+        public const string Drowned = "Stopped: its upper half is under liquid";
+        public const string AirEnough = "Resting: enough gas here ({0} in the tile)";
+        public const string Fetching = "Waiting for algae and water from the drives";
+        public const string TerrariumReserved = "Stopped: not more than {0} in the drives of: {1}";
+        public const string TerrariumTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKTERRARIUM.TOOLTIP";
+        public const string Skims = "Washing out {0} of Carbon Dioxide";
+        public const string NoCarbon = "No Carbon Dioxide nearby";
+        public const string SkimmerTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSKIMMER.TOOLTIP";
+        public const string NothingCounted = "Choose what to count";
+        public const string Counted = "In the network: {0}";
+        public const string GreenUntil = "Green Signal until {0}";
+        public const string RedUntil = "Red Signal until {0}";
+        public const string AtLeast = "there is {0} or more";
+        public const string AtMost = "there is {0} or less";
+        public const string SensorTitle = "Limits (kg)";
+        public const string SensorHigh = "High:";
+        public const string SensorLow = "Low:";
+        public const string SensorHighRed = "Sends a <b>Red Signal</b> when the network has <b>{0} kg</b> or more of the chosen items together, until it is down to <b>{1} kg</b>";
+        public const string SensorHighGreen = "Sends a <b>Green Signal</b> when the network has <b>{0} kg</b> or more of the chosen items together, until it is down to <b>{1} kg</b>";
+        public const string SensorLowGreen = "Sends a <b>Green Signal</b> when the network has <b>{0} kg</b> or less of the chosen items together, until it is up to <b>{1} kg</b>";
+        public const string SensorLowRed = "Sends a <b>Red Signal</b> when the network has <b>{0} kg</b> or less of the chosen items together, until it is up to <b>{1} kg</b>";
+        public const string GreenWhenHigh = "Green When High";
+        public const string GreenWhenHighTooltip = "Turn the signal around: green when there is much, for example to run a generator on what is left over.";
+        public const string GreenWhenLow = "Green When Low";
+        public const string GreenWhenLowTooltip = "Turn the signal around: green when there is little, for example to run a pump or a machine that makes more.";
+        public const string SensorPort = "Stock of the chosen items";
+        public const string SensorPortGreen = "Sends a <b>Green Signal</b> while more is needed, or while there is plenty when it is turned around";
+        public const string SensorPortRed = "Otherwise, sends a <b>Red Signal</b>. Also when the network is offline or nothing is chosen";
         public const string NoPlant = "Nothing planted";
         public const string Feeds = "Brings {0}";
         public const string NotInDrives = "Not in the drives: {0}";
@@ -60,7 +97,6 @@ namespace StorageNetwork
         public const string Sweeps = "Sucks up the chosen liquids in reach";
         public const string SweepsDownTo = "Sucks up the chosen liquids in reach, but leaves {0} in each tile";
         public const string NoPuddles = "None of the chosen liquids in reach";
-        public const string SweeperOff = "Stopped: no power or switched off";
         public const string LeaveTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSWEEPER.TITLE";
         public const string LeaveTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSWEEPER.TOOLTIP";
         public const string PipeEmpty = "Nothing in the pipe";
@@ -702,10 +738,12 @@ namespace StorageNetwork
 
         protected abstract void AddPort(GameObject go);
         protected virtual bool OnFloor => false;
+        /// <summary>With an automation port, <c>def.AlwaysOperational</c> does the same without removing it.</summary>
+        protected virtual bool HasSignal => false;
 
         public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag)
         {
-            GeneratedBuildings.MakeBuildingAlwaysOperational(go);
+            if (!HasSignal) GeneratedBuildings.MakeBuildingAlwaysOperational(go);
             if (!OnFloor) BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
             Prioritizable.AddRef(go);
             // The game's item filter needs a storage to read its categories from. The importer also uses it as a buffer.
@@ -835,7 +873,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer that cleans, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Liquid Sweeper that works, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -918,6 +956,20 @@ namespace StorageNetwork
                 "Breathes in so you do not have to.",
                 "Turns Polluted Oxygen up to 3 tiles away into Oxygen, up to 500 g/s, five times as fast as a Deodorizer. Uses sand or another filter material from the drives of a Storage Network, "
                 + "and puts the Clay there. Uses 60 W of the Storage Controller while it cleans.");
+            ModStrings.AddBuilding(SensorConfig.ID, "Network Sensor",
+                "Counts everything. Twice, if you look away.",
+                "Sends an automation signal by how much a Storage Network holds of the chosen items, liquids and gases together. Green from the low limit until the high one is reached, or the other way around. "
+                + "Starts and stops pumps, generators and machines, such as a Network Oil Well.");
+            Strings.Add(ModStrings.SkimmerTooltipKey, "It only uses water while the network has more of it than this.");
+            ModStrings.AddBuilding(SkimmerConfig.ID, "Network Carbon Skimmer",
+                "Takes the fizz out of the basement.",
+                "Washes Carbon Dioxide up to 3 tiles away out of the air, up to 600 g/s, twice as fast as a Carbon Skimmer. Uses up to 2 kg/s of Water from the drives of a Storage Network, "
+                + "and puts the Polluted Water there. Uses up to 240 W of the Storage Controller, less when there is little to wash out.");
+            Strings.Add(ModStrings.TerrariumTooltipKey, "It only uses algae and water while the network has more than this of each.");
+            ModStrings.AddBuilding(TerrariumConfig.ID, "Network Algae Terrarium",
+                "Ten ponds, one lid.",
+                "Makes 400 g/s of Oxygen from 300 g/s of Algae and 3 kg/s of Water, like ten Algae Terrariums. Takes both from the drives of a Storage Network, and puts the Polluted Water there. "
+                + "Rests when there is enough gas around it. The Oxygen can go into Gas Drives instead, for suit docks. Uses 60 W of the Storage Controller while it works.");
             ModStrings.AddBuilding(FarmTileNetworkConfig.ID, "Network Farm Tile",
                 "It asks the plant how it feels. The plant is flattered.",
                 "Grows one plant. Brings the water and fertilizer it needs from the drives of a Storage Network, and cools or heats the plant itself, up to 4 kDTU/s. "
@@ -963,8 +1015,8 @@ namespace StorageNetwork
             Techs techs = Db.Get().Techs;
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
-                ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
-                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID,
+                ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID, SensorConfig.ID,
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID,
                 LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });

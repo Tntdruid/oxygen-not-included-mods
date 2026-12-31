@@ -22,6 +22,39 @@ namespace StorageNetwork
         }
     }
 
+    /// <summary>What goes in and out per kilogram of algae, the same as in the game's own Algae Terrarium.</summary>
+    public static class AlgaeFarm
+    {
+        public const float Water = 10f, Oxygen = 4f / 3f;
+        /// <summary>Of everything that goes in.</summary>
+        public const float OxygenShare = Oxygen / (1f + Water), DirtyShare = 1f - OxygenShare;
+        /// <summary>Kilograms of algae per second, ten times that of the game's own.</summary>
+        public const float Speed = 0.3f;
+
+        /// <summary>How much algae to use: never more than there is water for.</summary>
+        public static float Request(float algae, float water, float seconds)
+        {
+            float use = Math.Min(Speed * seconds, Math.Min(algae, water / Water));
+            return use > Network.Epsilon ? use : 0f;
+        }
+    }
+
+    /// <summary>What it takes to wash out a kilogram of carbon dioxide, the same as in the game's own Carbon Skimmer.</summary>
+    public static class CarbonWash
+    {
+        /// <summary>All of it comes out again as polluted water. The gas is gone, as in the game.</summary>
+        public const float Water = 10f / 3f;
+        /// <summary>Kilograms of gas per second, twice that of the game's own.</summary>
+        public const float Speed = 0.6f;
+
+        /// <summary>How much gas to take in: never more than there is water for.</summary>
+        public static float Request(float water, float seconds)
+        {
+            float gas = Math.Min(Speed * seconds, water / Water);
+            return gas > Network.Epsilon ? gas : 0f;
+        }
+    }
+
     /// <summary>What a drive holds and a port moves. Goods only go between drives and ports of the same form.</summary>
     public enum Form { Solid, Liquid, Gas }
 
@@ -109,6 +142,9 @@ namespace StorageNetwork
 
     public sealed class Network
     {
+        /// <summary>Whether a sensor wants more: from the lower limit and until the upper one is reached.</summary>
+        public static bool Filling(bool before, float mass, float low, float high) => before ? mass < Math.Max(low, high) : mass <= low && mass < Math.Max(low, high);
+
         /// <summary>Per importer or exporter and second.</summary>
         public const float MaxFlow = 50f;
         public const float Epsilon = 0.001f;

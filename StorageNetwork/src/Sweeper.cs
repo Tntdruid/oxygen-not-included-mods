@@ -7,24 +7,27 @@ namespace StorageNetwork
 {
     /// <summary>The Auto-Sweeper's cousin for liquids: sucks up the chosen ones in reach, and the network takes them from there.</summary>
     [SerializationConfig(MemberSerialization.OptIn)]
-    public class LiquidSweeper : StoragePort, IImporter, ISingleSliderControl, ISim1000ms
+    public class LiquidSweeper : StoragePort, IImporter, ISingleSliderControl, ISim1000ms, IWorkWatts
     {
         public const int Range = 4;
         /// <summary>Kilograms per second.</summary>
         public const float Speed = 5f;
         private const float MostLeft = 1000f;
+        /// <summary>While it sucks, paid by the controller. The same as the game's Auto-Sweeper.</summary>
+        public const float SweepWatts = 120f;
 
         /// <summary>What stays in each tile.</summary>
         [Serialize] private float leave;
 
         private Operational operational;
+        public float Watts => operational != null && operational.IsActive ? SweepWatts : 0f;
         private string shown;
 
         protected override bool NeedsBuilding => false;
         protected override string Idle => ModStrings.NoPuddles;
         protected override string DescribeTarget() => leave > 0f
             ? string.Format(ModStrings.SweepsDownTo, GameUtil.GetFormattedMass(leave)) : ModStrings.Sweeps;
-        protected override string Describe() => Group != null && !operational.IsOperational ? DescribeTarget() + "\n" + ModStrings.SweeperOff : base.Describe();
+        protected override string Describe() => Group != null && !operational.IsOperational ? DescribeTarget() + "\n" + ModStrings.SwitchedOff : base.Describe();
 
         protected override void OnSpawn()
         {
@@ -113,10 +116,7 @@ namespace StorageNetwork
             BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, 1, 1, "storagenetwork_sweeper_liquid_kanim", 30, 30f,
                 BUILDINGS.CONSTRUCTION_MASS_KG.TIER3, MATERIALS.REFINED_METALS, 1600f, BuildLocationRule.Anywhere,
                 BUILDINGS.DECOR.PENALTY.TIER1, NOISE_POLLUTION.NOISY.TIER0);
-            def.RequiresPowerInput = true;
-            def.EnergyConsumptionWhenActive = 120f;
             def.SelfHeatKilowattsWhenActive = 1f;
-            def.PowerInputOffset = new CellOffset(0, 0);
             def.LogicInputPorts = LogicOperationalController.CreateSingleInputPortList(new CellOffset(0, 0));
             def.Floodable = false;
             def.Overheatable = false;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 (2026-12-31)
+
+- Network Sensor: sends an automation signal by how much the network holds of the chosen items, liquids or gases, with a low and a high limit as on a Smart Battery. Starts and stops anything with an automation port, such as a Network Oil Well.
+- Network Algae Terrarium: makes 400 g/s of Oxygen from algae and water in the drives, like ten Algae Terrariums, and puts the Polluted Water back. Rests when there is enough gas around it. "Oxygen to Network" puts the oxygen in the Gas Drives instead, for suit docks. "Keep in Network" keeps some of the algae and water. No wire: 60 W on the Storage Controller while it works.
+- Network Carbon Skimmer: washes Carbon Dioxide up to 3 tiles away out of the air, 600 g/s, with water from the drives, and puts the Polluted Water there. No wire: up to 240 W on the Storage Controller, less when there is little to wash out.
+- Network Liquid Sweeper: no longer needs a wire. Its 120 W are drawn by the Storage Controller, only while it works.
+
 ## 0.7.0 (2026-12-31)
 
 - Network Deodorizer: turns Polluted Oxygen up to 3 tiles away into Oxygen, 500 g/s, with sand from the drives, and puts the Clay there. "Keep in Network" keeps some of the sand. No wire: 60 W on the Storage Controller while it cleans.

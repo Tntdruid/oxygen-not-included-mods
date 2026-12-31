@@ -288,7 +288,7 @@ namespace StorageNetwork
             float mass = 0f;
             foreach (IDrive drive in group.Drives) mass += ((Drive)drive).Storage.GetMassAvailable(tag);
             // What a machine holds is on its way to become something else.
-            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is FarmPort)) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
+            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is IWorkWatts)) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
             return mass;
         }
 

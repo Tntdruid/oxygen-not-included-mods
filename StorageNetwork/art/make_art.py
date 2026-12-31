@@ -217,7 +217,8 @@ def gear(p, teeth, r, turn, colour, dark):
 # --- the machines, 2 x 2: one cabinet, and what goes on behind the window ---
 MACHINES = {  # body, shade, light, trim
     'smelter': ('#7a5a50', '#5a4039', '#a8837a', '#d9a05a'), 'crusher': ('#7d7668', '#5e584c', '#aaa392', BRASS),
-    'kitchen': ('#8fa39a', '#6b7d75', '#c4d3cb', '#d98a6a'), 'purifier': ('#5a7f8f', '#426070', '#8db3c2', BRASS)}
+    'kitchen': ('#8fa39a', '#6b7d75', '#c4d3cb', '#d98a6a'), 'purifier': ('#5a7f8f', '#426070', '#8db3c2', BRASS),
+    'terrarium': ('#5f7f63', '#456049', '#93b596', BRASS)}
 
 def machine(p, on, kind):
     BODY, SHADE, LIGHT, TRIM = MACHINES[kind]
@@ -249,7 +250,7 @@ def work(p, kind, n):
     """Twelve steps of work behind the window; -1 is at rest."""
     go = n >= 0; turn = n if go else 0
     wave = lambda phase: math.sin((turn + phase) / 6 * math.pi)
-    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540'}[kind], 'none', 0, 9)
+    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540', 'terrarium': '#22382f'}[kind], 'none', 0, 9)
     if kind == 'smelter':
         for i, x in enumerate((-56, -28, 0, 28, 56)):
             if go:
@@ -279,6 +280,18 @@ def work(p, kind, n):
         if go:
             for i, x in enumerate((-40, 0, 38)):
                 y = -58 - ((turn + i * 4) % 12) * 1.6; p.tone(f'M{x - 11} {y:.1f} a11 9 0 1 0 22 0 a11 9 0 1 0 -22 0', '#ffffff', round(.65 - ((turn + i * 4) % 12) * .05, 2))
+    elif kind == 'terrarium':
+        # Algae swaying in the water, and oxygen on its way up.
+        top = -50 + (2 * wave(0) if go else 0)
+        p.tone(f'M-91 {top:.1f} Q-46 {top - 6:.1f} 0 {top:.1f} T91 {top:.1f} L91 88 L-91 88 Z', WATER_D)
+        p.tone(f'M-91 {top:.1f} Q-46 {top - 6:.1f} 0 {top:.1f} T91 {top:.1f} L91 {top + 9:.1f} L-91 {top + 9:.1f} Z', WATER)
+        for i, (x, h) in enumerate(((-66, 78), (-36, 104), (-4, 86), (28, 112), (62, 80))):
+            s = 7 * wave(i * 3) if go else 0; y = 84 - h
+            p.path(f'M{x - 11} 86 Q{x - 17 + s * .4:.1f} {84 - h * .5:.1f} {x + s:.1f} {y} Q{x + 17 + s * .4:.1f} {84 - h * .5:.1f} {x + 11} 86 Z', (GREEN, '#6cbf5e')[i % 2] if go else ('#6f9468', '#5d8159')[i % 2], INK, 5)
+        p.tone('M-91 90 L-91 80 Q-40 68 0 78 T91 76 L91 90 Z', '#3f6b3a')
+        if go:
+            for i, x in enumerate((-52, -20, 12, 46, 74)):
+                y = 60 - ((turn + i * 5) % 12) * 9; p.circle(round(x + 3 * wave(i * 2), 1), round(y, 1), (5, 7, 4, 6, 5)[i], '#d9f6ff', INK, 3)
     else:
         dirty, sand = '#a08a3f', '#d9bd84'
         p.path('M-60 -84 L60 -84 L60 70 Q60 84 46 84 L-46 84 Q-60 84 -60 70 Z', GLASS, INK, 6)
@@ -382,6 +395,33 @@ def fan(p, turn, on):
         x, y, u, v = 39 * math.cos(a), 39 * math.sin(a), 39 * math.cos(b), 39 * math.sin(b)
         p.path(f'M0 0 L{x:.1f} {y:.1f} A39 39 0 0 1 {u:.1f} {v:.1f} Z', FUME if on else '#7d877f', INK, 4)
     p.circle(0, 0, 10, BRASS, INK, 4)
+
+
+# --- sensor, 1 x 1: a small meter with two marks, and a lamp that shows the signal ---
+def sensor(p, state):
+    """0 is off, 1 is red and 2 is green."""
+    lamp, glow = ((LAMP_OFF, '#3a3f43'), ('#ff6a5a', '#7d2a24'), (GREEN, GREEN_D))[state]
+    p.poly([(-62, -170), (-50, -182), (50, -183), (63, -170), (62, -30), (50, -18), (-49, -17), (-62, -30)], BODY)
+    p.tone('M-58 -168 L-48 -178 L48 -179 L59 -168 L46 -161 L-46 -160 Z', LIGHT, .9); p.tone('M-58 -44 L58 -45 L58 -32 L48 -22 L-47 -21 L-58 -32 Z', SHADE, .9)
+    p.rect(-46, -156, 38, 108, BRASS, INK, 6, 8); p.rect(-38, -148, 22, 92, GLASS, INK, 4, 4)
+    h = (20, 74, 34)[state]; p.tone(f'M-36 {-58 - h} L-18 {-58 - h} L-18 -58 L-36 -58 Z', CYAN if state else '#46545a')
+    p.path('M-8 -132 L6 -132 M-8 -78 L6 -78', 'none', INK, 6)
+    p.circle(32, -104, 22, glow, INK, 6); p.circle(32, -104, 12, lamp, INK, 4)
+    p.path('M14 -38 L48 -38', 'none', INK, 6)
+    for x, y in ((-50, -170), (50, -171), (50, -60)): p.rivet(x, y)
+
+
+# --- carbon skimmer, 1 x 1: air goes in through the slats above and is washed behind the round window ---
+def skimmer(p, on):
+    body, shade, light = '#5f6f86', '#465469', '#93a5be'
+    p.rect(-62, -24, 34, 20, DARK); p.rect(28, -24, 34, 20, DARK)
+    p.poly([(-82, -176), (-68, -191), (68, -192), (83, -176), (82, -32), (69, -18), (-68, -17), (-82, -32)], body)
+    p.tone('M-78 -174 L-66 -187 L66 -188 L78 -174 L64 -168 L-64 -167 Z', light, .9); p.tone('M-78 -44 L78 -45 L78 -34 L67 -22 L-66 -21 L-78 -34 Z', shade, .9)
+    p.rect(-56, -180, 112, 30, DARK, INK, 5, 6)
+    for x in (-38, -13, 12, 37): p.path(f'M{x - 6} -171 L{x + 6} -159', 'none', light, 6)
+    p.circle(0, -88, 47, BRASS, INK, 6); p.circle(0, -88, 36, GLASS, INK, 5)
+    p.circle(62, -34, 7, GREEN if on else LAMP_OFF, INK, 4)
+    for x, y in ((-68, -140), (68, -141), (-68, -34)): p.rivet(x, y)
 
 
 # --- cable ---
@@ -566,6 +606,17 @@ def build_all():
     k.symbol('fan', 90, 90, art(fan, 20, 0)(), art(fan, 20, 1)(), *(art(fan, 20 + i * 11.25, 1)() for i in range(8)))
     k.anim('on', [('fan', 1, 0, -110), ('body', 1, 0, -100)])
     k.anim('working_loop', *([('fan', 2 + i // 2, 0, -110), ('body', 1, 0, -100)] for i in range(16))); made.append(k)
+
+    k = whole('storagenetwork_sensor', 200, 200, (art(sensor, 0), art(sensor, 2)), lambda on: [], lambda b: '')
+    k.symbol('red', 220, 230, group(art(sensor, 1)(), 0, 100))
+    k.anim('green', [('body', 1, 0, -100)]); k.anim('on', [('body', 1, 0, -100)]); k.anim('red', [('red', 0, 0, -100)]); made.append(k)
+
+    window = (0, -88)
+    k = whole('storagenetwork_skimmer', 200, 200, (art(skimmer, 0), art(skimmer, 1)), lambda on: [('water', 0, *window)],
+              lambda b: group(art(slosh, 2)(b), 0, 12))
+    k.symbol('water', 70, 70, art(slosh, None)(), *(art(slosh, i)() for i in range(12)))
+    k.anim('on', [('water', 1, *window), ('body', 1, 0, -100)])
+    k.anim('working_loop', *([('water', 1 + i // 4, *window), ('body', 1, 0, -100)] for i in range(48))); made.append(k)
 
     k = Kanim('storagenetwork_cable')
     sides = [''.join(s for i, s in enumerate('LRUD') if n >> i & 1) for n in range(16)]

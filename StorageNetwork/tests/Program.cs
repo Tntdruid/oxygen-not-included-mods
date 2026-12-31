@@ -50,6 +50,21 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a farm tile holds the plant below its limit in a warm room", at < 37 && at > 30);
 }
 {
+    Check("the skimmer washes out as much as two of the game's own", Near(CarbonWash.Request(60, 1), 0.6) && Near(CarbonWash.Speed * CarbonWash.Water, 2));
+    Check("the skimmer never takes more gas than it has water for", Near(CarbonWash.Request(1, 1), 0.3) && CarbonWash.Request(0, 1) == 0);
+}
+{
+    Check("a sensor starts at the low limit", Network.Filling(false, 5, 5, 20) && !Network.Filling(false, 6, 5, 20));
+    Check("a sensor goes on until the high limit", Network.Filling(true, 19, 5, 20) && !Network.Filling(true, 20, 5, 20));
+    Check("a sensor with equal limits does not flicker at the limit", !Network.Filling(false, 5, 5, 5) && !Network.Filling(true, 5, 5, 5) && Network.Filling(false, 4, 5, 5));
+}
+{
+    Check("the terrarium makes as much as ten of the game's own", Near(AlgaeFarm.Speed * AlgaeFarm.Oxygen, 0.4) && Near(AlgaeFarm.Speed * AlgaeFarm.Water, 3));
+    Check("the terrarium neither makes nor loses mass", Near(AlgaeFarm.OxygenShare + AlgaeFarm.DirtyShare, 1) && Near(3.3f * AlgaeFarm.DirtyShare, 2.9));
+    Check("the terrarium uses no more algae than it has, or has water for", Near(AlgaeFarm.Request(9, 90, 1), 0.3) && Near(AlgaeFarm.Request(9, 1, 1), 0.1)
+        && Near(AlgaeFarm.Request(0.2f, 90, 1), 0.2) && AlgaeFarm.Request(9, 0, 1) == 0 && AlgaeFarm.Request(0, 90, 1) == 0);
+}
+{
     Check("the deodorizer neither makes nor loses mass", Near(1 + CleanAir.Sand, CleanAir.Oxygen + CleanAir.Clay));
     Check("the deodorizer takes 500 g of air a second", Near(CleanAir.Request(20, 1), 0.5));
     Check("the deodorizer never takes more air than it has sand for", Near(CleanAir.Request(0.2f, 1), 0.15) && CleanAir.Request(0, 1) == 0);
