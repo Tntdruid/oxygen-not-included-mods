@@ -39,6 +39,12 @@ namespace StorageNetwork
         public const string NoInput = "Must stand on the pipe input of a building";
         public const string BringsAsked = "Brings {0} (none chosen)";
         public const string Unfit = "The building cannot use: {0}";
+        public const string Cleans = "Cleaning {0} of Polluted Oxygen";
+        public const string AirIsClean = "No Polluted Oxygen nearby";
+        public const string NoSand = "No sand or other filter material in the drives";
+        public const string SandReserved = "Stopped: not more than {0} of any filter material in the drives";
+        public const string ClayWaits = "Stopped: no room in the drives for the clay";
+        public const string SandTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSAND.TOOLTIP";
         public const string NoPlant = "Nothing planted";
         public const string Feeds = "Brings {0}";
         public const string NotInDrives = "Not in the drives: {0}";
@@ -829,7 +835,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal or machine, 80 W per Network Farm Tile that cools or heats, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer that cleans, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -907,6 +913,11 @@ namespace StorageNetwork
                 "It read the cookbook. All of them.",
                 "Keeps the chosen items in stock in a Storage Network by filling the queues of the machines, also for ingredients that have to be made first. "
                 + "The network's own machines take part by themselves, others when they have a Storage Importer for their products. A Storage Exporter without a filter brings the ingredients.");
+            Strings.Add(ModStrings.SandTooltipKey, "It only uses a filter material, such as sand, while the network has more of it than this.");
+            ModStrings.AddBuilding(DeodorizerConfig.ID, "Network Deodorizer",
+                "Breathes in so you do not have to.",
+                "Turns Polluted Oxygen up to 3 tiles away into Oxygen, up to 500 g/s, five times as fast as a Deodorizer. Uses sand or another filter material from the drives of a Storage Network, "
+                + "and puts the Clay there. Uses 60 W of the Storage Controller while it cleans.");
             ModStrings.AddBuilding(FarmTileNetworkConfig.ID, "Network Farm Tile",
                 "It asks the plant how it feels. The plant is flattered.",
                 "Grows one plant. Brings the water and fertilizer it needs from the drives of a Storage Network, and cools or heats the plant itself, up to 4 kDTU/s. "
@@ -953,7 +964,7 @@ namespace StorageNetwork
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
-                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID,
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID,
                 LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
@@ -1073,7 +1084,7 @@ namespace StorageNetwork
             if (new_target == null || __instance.sliderSets == null || __instance.sliderSets.Count == 0) return;
             SliderSet set = __instance.sliderSets[0];
             Transform found = set.valueSlider.transform.Find(LabelName);
-            bool ours = new_target.TryGetComponent(out NetworkDevice device) && device is ISingleSliderControl;
+            bool ours = new_target.TryGetComponent(out NetworkDevice device) && device is ISingleSliderControl && new_target.TryGetComponent(out TreeFilterable _);
             if (!ours)
             {
                 if (found != null) found.gameObject.SetActive(false);

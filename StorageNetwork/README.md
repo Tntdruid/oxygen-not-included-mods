@@ -2,7 +2,7 @@
 
 Digital storage for solids, liquids and gases, inspired by Refined Storage for Minecraft.
 
-- **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large ones 40 W, Huge ones 80 W, an External Storage 10 W) and 10 W per importer, exporter, terminal or machine. A Network Farm Tile takes 80 W more while it cools or heats. A second one is a backup.
+- **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large ones 40 W, Huge ones 80 W, an External Storage 10 W) and 10 W per importer, exporter, terminal or machine. A Network Farm Tile takes 80 W more while it cools or heats, and a Network Deodorizer 60 W while it cleans. A second one is a backup.
 - **Storage Cable**: built from metal ore or refined metal. Joins neighbouring cables by itself. Can share a cell with buildings, pipes and wires. A building is connected when a cable runs through one of its cells. In the Conveyor Overlay a port icon shows where: blue when connected, grey when not.
 - **Disk Drive**: 100 t. Duplicants and Auto-Sweepers can take items out of it, and deliver the items chosen in its filter. The network ignores that filter.
 - **Autocrafter**: keeps 1-10,000 kg in stock of each chosen item by filling the queues of the machines on the network, also for ingredients that have to be made first.
@@ -12,6 +12,7 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Network Water Purifier** (240 W): turns Polluted Water into Water, 10 kg/s, with 2 kg/s of sand or another filter material. Leaves 0.4 kg/s of Polluted Dirt.
 - **Network Oil Well** (240 W): built on an Oil Reservoir, for the price of the game's Oil Well. Turns 1 kg/s of Water into 3.33 kg/s of Crude Oil and 33 g/s of Natural Gas, straight into the drives. No pressure to release.
 - **Network Farm Tile**: a farm tile with a cable instead of a pipe. Brings what the plant asks for from the drives, and keeps the plant itself in the range where it grows: up to 4 kDTU/s, for 80 W on the Storage Controller while it works. No wire needed.
+- **Network Deodorizer**: turns Polluted Oxygen up to 3 tiles away into Oxygen, 500 g/s, five times as fast as a Deodorizer and with the same amounts per kilogram: 667 g/s of sand or another filter material from the drives, and 717 g/s of Clay back. No wire needed: 60 W on the Storage Controller while it cleans. It uses the filter material there is most of, and only while the network has more of it than "Keep in Network" (500 kg to begin with).
 - **Network Link** (steel and plastic): joins its network with those of all other Network Links on the same channel (1-10), also on other planetoids and in rockets. 480 W each.
 - **Large Disk Drive** (steel) and **Huge Disk Drive** (steel and plastic): 400 t and 1600 t. Otherwise like the Disk Drive.
 - **External Storage**: built on top of a storage building, refrigerator or reservoir, also from another mod, or in the floor or wall next to it. The network then uses that building as one of its drives, and nothing has to be moved or torn down.
@@ -82,4 +83,4 @@ All are in Conveyance and need Solid Management (`SolidManagement`); all Large a
 
 `install.ps1` tests, builds and installs. `src/Core.cs` is the network and `src/Planner.cs` the autocrafting, both without game types; `tests/` runs them without the game.
 `art/make_art.py` draws the graphics and writes them to `anim/` in the game's format (`python art/make_art.py preview.png`; needs Edge).
-`src/Machines.cs` has the network machines, `src/Sweeper.cs` the Liquid Sweeper and `src/Farm.cs` the farm tile. `src/World.cs` finds what a building has and needs, `src/Components.cs` has the buildings' behaviour.
+`src/Machines.cs` has the network machines, `src/Sweeper.cs` the Liquid Sweeper and `src/Farm.cs` the farm tile; `src/Deodorizer.cs` is the Deodorizer. `src/World.cs` finds what a building has and needs, `src/Components.cs` has the buildings' behaviour.

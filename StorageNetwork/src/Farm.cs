@@ -12,7 +12,7 @@ namespace StorageNetwork
     /// below, so cooling the air alone is not enough. The heat is only moved to the other side of the tile, never deleted.
     /// </summary>
     [SerializationConfig(MemberSerialization.OptIn)]
-    public class FarmPort : StoragePort, IExporter, ISim1000ms
+    public class FarmPort : StoragePort, IExporter, ISim1000ms, IWorkWatts
     {
         /// <summary>While it heats or cools, paid by the controller. A little less per kDTU than the game's Thermo Regulator.</summary>
         public const float ClimateWatts = 80f;

@@ -52,22 +52,8 @@ namespace StorageNetwork
 
         private bool Sweep(float dt)
         {
-            var cells = new List<int>();
-            var puddles = new List<(int kind, float mass)>();
-            Grid.CellToXY(Cell, out int x, out int y);
-            byte world = Grid.WorldIdx[Cell];
-            for (int cy = y - Range; cy <= y + Range; cy++)
-                for (int cx = x - Range; cx <= x + Range; cx++)
-                {
-                    if (cx < 0 || cy < 0 || cx >= Grid.WidthInCells || cy >= Grid.HeightInCells) continue;
-                    int cell = Grid.XYToCell(cx, cy);
-                    if (Grid.WorldIdx[cell] != world) continue;
-                    Element element = Grid.Element[cell];
-                    // The same line of sight as the picture of the range.
-                    if (!element.IsLiquid || !Accepted.Contains(element.tag) || !Grid.TestLineOfSight(x, y, cx, cy, Grid.IsSolidCell)) continue;
-                    cells.Add(cell);
-                    puddles.Add((element.tag.GetHash(), Grid.Mass[cell]));
-                }
+            List<int> cells = Surroundings.Find(Cell, Range, element => element.IsLiquid && Accepted.Contains(element.tag));
+            List<(int kind, float mass)> puddles = cells.ConvertAll(cell => (Grid.Element[cell].tag.GetHash(), Grid.Mass[cell]));
             float[] amounts = Network.Sweep(puddles, leave, Speed * dt, Storage.capacityKg, Waiting);
             bool any = false;
             for (int i = 0; i < amounts.Length; i++)

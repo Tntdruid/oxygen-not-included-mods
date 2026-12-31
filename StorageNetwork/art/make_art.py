@@ -365,6 +365,25 @@ def airflow(p, step):
     for i in range(6): p.circle(-65 + i * 26, 0, 5, '#3b454a' if step is None else CYAN if (i - step) % 3 == 0 else '#2f6f7c', INK, 3)
 
 
+# --- deodorizer, 1 x 1: a fan behind a round grille, and a small lemon-green lamp ---
+def deodorizer(p, on):
+    p.rect(-60, -24, 34, 20, DARK); p.rect(26, -24, 34, 20, DARK)
+    p.poly([(-84, -178), (-70, -192), (70, -193), (85, -178), (84, -32), (70, -18), (-69, -17), (-84, -32)], BODY)
+    p.tone('M-80 -176 L-68 -188 L68 -189 L80 -176 L64 -169 L-64 -168 Z', LIGHT, .9); p.tone('M-80 -46 L80 -47 L80 -34 L68 -22 L-67 -21 L-80 -34 Z', SHADE, .9)
+    p.circle(0, -110, 60, BRASS, INK, 6); p.circle(0, -110, 48, DARK, INK, 5)
+    p.path('M-58 -34 L-22 -34', 'none', INK, 6); p.path('M-8 -34 L28 -34', 'none', INK, 6)
+    p.circle(60, -36, 8, FUME if on else LAMP_OFF, INK, 4)
+    for x, y in ((-70, -176), (70, -177), (-71, -34)): p.rivet(x, y)
+
+def fan(p, turn, on):
+    """Four blades. A quarter of a turn looks like the start again."""
+    for i in range(4):
+        a = math.radians(turn + i * 90); b = a + .85
+        x, y, u, v = 39 * math.cos(a), 39 * math.sin(a), 39 * math.cos(b), 39 * math.sin(b)
+        p.path(f'M0 0 L{x:.1f} {y:.1f} A39 39 0 0 1 {u:.1f} {v:.1f} Z', FUME if on else '#7d877f', INK, 4)
+    p.circle(0, 0, 10, BRASS, INK, 4)
+
+
 # --- cable ---
 def cable(p, sides):
     ends = {'L': (-101, 0), 'R': (101, 0), 'U': (0, -101), 'D': (0, 101)}
@@ -541,6 +560,12 @@ def build_all():
     k.symbol('lamps', 160, 20, art(airflow, None)(), *(art(airflow, i)() for i in range(3)))
     k.anim('on', [('lamps', 0, 0, -115), ('body', 1, 0, -100)])
     k.anim('working_loop', *([('lamps', 1 + i // 8, 0, -115), ('body', 1, 0, -100)] for i in range(24))); made.append(k)
+
+    k = whole('storagenetwork_deodorizer', 200, 200, (art(deodorizer, 0), art(deodorizer, 1)), lambda on: [('fan', 0, 0, -110)],
+              lambda b: group(art(fan, 20, 1)(b), 0, -10))
+    k.symbol('fan', 90, 90, art(fan, 20, 0)(), art(fan, 20, 1)(), *(art(fan, 20 + i * 11.25, 1)() for i in range(8)))
+    k.anim('on', [('fan', 1, 0, -110), ('body', 1, 0, -100)])
+    k.anim('working_loop', *([('fan', 2 + i // 2, 0, -110), ('body', 1, 0, -100)] for i in range(16))); made.append(k)
 
     k = Kanim('storagenetwork_cable')
     sides = [''.join(s for i, s in enumerate('LRUD') if n >> i & 1) for n in range(16)]

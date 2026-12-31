@@ -110,6 +110,24 @@ namespace StorageNetwork
         }
     }
 
+    /// <summary>What lies open around a building.</summary>
+    public static class Surroundings
+    {
+        /// <summary>The cells in reach whose contents are wanted, with a clear line to them, as the game shows the range.</summary>
+        public static List<int> Find(int centre, int range, System.Func<Element, bool> wanted)
+        {
+            var cells = new List<int>();
+            Grid.CellToXY(centre, out int x, out int y);
+            for (int cy = Mathf.Max(0, y - range); cy <= Mathf.Min(Grid.HeightInCells - 1, y + range); cy++)
+                for (int cx = Mathf.Max(0, x - range); cx <= Mathf.Min(Grid.WidthInCells - 1, x + range); cx++)
+                {
+                    int cell = Grid.XYToCell(cx, cy);
+                    if (Grid.WorldIdx[cell] == Grid.WorldIdx[centre] && wanted(Grid.Element[cell]) && Grid.TestLineOfSight(x, y, cx, cy, Grid.IsSolidCell)) cells.Add(cell);
+                }
+            return cells;
+        }
+    }
+
     /// <summary>Finds what a building has to give and what it needs.</summary>
     public static class Machine
     {

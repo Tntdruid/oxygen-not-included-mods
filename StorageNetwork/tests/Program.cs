@@ -50,6 +50,11 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a farm tile holds the plant below its limit in a warm room", at < 37 && at > 30);
 }
 {
+    Check("the deodorizer neither makes nor loses mass", Near(1 + CleanAir.Sand, CleanAir.Oxygen + CleanAir.Clay));
+    Check("the deodorizer takes 500 g of air a second", Near(CleanAir.Request(20, 1), 0.5));
+    Check("the deodorizer never takes more air than it has sand for", Near(CleanAir.Request(0.2f, 1), 0.15) && CleanAir.Request(0, 1) == 0);
+}
+{
     // Two kinds on the floor, 1 is Water and 2 is something else.
     float[] Suck((int, float)[] puddles, float leave = 0, Func<int, float> waiting = null) => Network.Sweep(puddles, leave, 5, 10, waiting ?? (_ => 0));
     float[] got = Suck(new[] { (1, 1000f), (1, 0.5f), (1, 2f) });

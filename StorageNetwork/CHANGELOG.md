@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 (2026-12-31)
+
+- Network Deodorizer: turns Polluted Oxygen up to 3 tiles away into Oxygen, 500 g/s, with sand from the drives, and puts the Clay there. "Keep in Network" keeps some of the sand. No wire: 60 W on the Storage Controller while it cleans.
+- Fixed: the title of a slider was shown twice on buildings without a filter list, such as the Network Link.
+
 ## 0.6.0 (2026-12-31)
 
 - Network Farm Tile: brings the plant its water and fertilizer from the drives, and cools or heats the plant itself so that it keeps growing. The heat comes out on the other side of the tile. 80 W on the Storage Controller while it works.

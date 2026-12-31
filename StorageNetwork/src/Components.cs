@@ -85,6 +85,9 @@ namespace StorageNetwork
     }
 
     /// <summary>A building on the network, with a status line and an on/off look.</summary>
+    /// <summary>Has no wire of its own: the controller pays while it works.</summary>
+    public interface IWorkWatts { float Watts { get; } }
+
     public abstract class NetworkDevice : KMonoBehaviour, IDevice, IRender1000ms
     {
         private static StatusItem status;
@@ -180,7 +183,7 @@ namespace StorageNetwork
         {
             Group group = Group;
             float watts = BaseWatts;
-            if (group != null) watts += group.Drives.Sum(drive => ((Drive)drive).watts) + group.Ports.Count * PortWatts + group.Ports.OfType<FarmPort>().Sum(farm => farm.Watts);
+            if (group != null) watts += group.Drives.Sum(drive => ((Drive)drive).watts) + group.Ports.Count * PortWatts + group.Ports.OfType<IWorkWatts>().Sum(port => port.Watts);
             consumer.BaseWattageRating = watts;
             operational.SetActive(Powered);
             if (shown != Powered)

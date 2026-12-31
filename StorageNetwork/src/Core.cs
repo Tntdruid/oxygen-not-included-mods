@@ -7,6 +7,21 @@ namespace StorageNetwork
 {
     public enum PortState { NoCable, Offline, NoDrive, Idle, Working, Full, Missing, Refused, Deleting }
 
+    /// <summary>What goes in and out per kilogram of polluted oxygen, the same as in the game's own Deodorizer.</summary>
+    public static class CleanAir
+    {
+        public const float Sand = 4f / 3f, Oxygen = 0.9f, Clay = 43f / 30f;
+        /// <summary>Kilograms of air per second, five times that of the game's own.</summary>
+        public const float Speed = 0.5f;
+
+        /// <summary>How much air to take in: never more than there is sand for.</summary>
+        public static float Request(float sand, float seconds)
+        {
+            float air = Math.Min(Speed * seconds, sand / Sand);
+            return air > Network.Epsilon ? air : 0f;
+        }
+    }
+
     /// <summary>What a drive holds and a port moves. Goods only go between drives and ports of the same form.</summary>
     public enum Form { Solid, Liquid, Gas }
 
