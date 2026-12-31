@@ -382,7 +382,9 @@ namespace StorageNetwork
 
         public virtual bool DeletesSurplus => false;
 
-        public int Wants(int kind)
+        protected bool Emptying => emptying;
+
+        public virtual int Wants(int kind)
         {
             if (emptying) return 0;
             HashSet<Tag> chosen = Chosen;
@@ -401,12 +403,19 @@ namespace StorageNetwork
         }
 
         private void OnEmptyMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
-            "action_empty_contents", emptying ? ModStrings.StopEmptying : ModStrings.EmptyDrive, () => emptying = !emptying, Action.NumActions,
-            null, null, null, emptying ? ModStrings.StopEmptyingTooltip : ModStrings.EmptyDriveTooltip));
+            "action_empty_contents", emptying ? ModStrings.StopEmptying : EmptyText, () => emptying = !emptying, Action.NumActions,
+            null, null, null, emptying ? ModStrings.StopEmptyingTooltip : EmptyTooltip));
 
-        public Form Form => form;
-        public Storage Storage { get; private set; }
-        public float Free => Storage.RemainingCapacity();
+        protected virtual string EmptyText => ModStrings.EmptyDrive;
+        protected virtual string EmptyTooltip => ModStrings.EmptyDriveTooltip;
+
+        public virtual Form Form => form;
+        public virtual Storage Storage => own;
+        public virtual float Free => Storage.RemainingCapacity();
+        private Storage own;
+
+        /// <summary>The drive that a storage belongs to, or null.</summary>
+        public static Drive Of(Storage storage) => storage.TryGetComponent(out Drive drive) ? drive : ExternalStorage.On(storage);
 
         public bool Has(int kind)
         {
@@ -418,12 +427,14 @@ namespace StorageNetwork
         protected override void OnPrefabInit()
         {
             base.OnPrefabInit();
-            Storage = GetComponent<Storage>();
+            own = GetComponent<Storage>();
         }
+
+        protected virtual bool HasMeter => true;
 
         protected override void OnSpawn()
         {
-            meter = new MeterController(GetComponent<KBatchedAnimController>(), "meter_target", "meter", Meter.Offset.Infront,
+            if (HasMeter) meter = new MeterController(GetComponent<KBatchedAnimController>(), "meter_target", "meter", Meter.Offset.Infront,
                 Grid.SceneLayer.NoLayer);
             base.OnSpawn();
             Subscribe((int)GameHashes.RefreshUserMenu, OnEmptyMenu);
@@ -437,7 +448,7 @@ namespace StorageNetwork
                 shown = online;
                 Look.Play(this, online ? "on" : "off");
             }
-            meter.SetPositionPercent(Mathf.Clamp01(Storage.MassStored() / Storage.capacityKg));
+            meter?.SetPositionPercent(Mathf.Clamp01(Storage.MassStored() / Storage.capacityKg));
         }
 
         protected override string Describe() => (Group == null ? ModStrings.NoCable : Online ? ModStrings.Online : ModStrings.Offline)
@@ -543,6 +554,125 @@ namespace StorageNetwork
             base.Describe()
             + "\n" + (GetComponent<TreeFilterable>().AcceptedTags.Count == 0 ? ModStrings.NoDeliveries : ModStrings.Deliveries)
             + (networkOnly ? "\n" + ModStrings.PickupForbidden : "");
+    }
+
+    /// <summary>On a building whose storage is used by an External Storage. Only one can use it, or its contents would count twice.</summary>
+    public class ExternalMark : MonoBehaviour
+    {
+        public ExternalStorage Owner;
+    }
+
+    /// <summary>Lets the network use the storage of an ordinary building as a drive. The goods stay where they are.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class ExternalStorage : Drive
+    {
+        /// <summary>Set by the player: the network takes from the storage, but puts nothing in.</summary>
+        [Serialize] private bool takeOnly;
+        /// <summary>What a tank has held since this was built.</summary>
+        [Serialize] private List<Tag> held = new List<Tag>();
+
+        private readonly HashSet<int> heldKinds = new HashSet<int>();
+        private Storage target;
+        private TreeFilterable filter;
+        private bool hadTarget, taken;
+
+        /// <summary>Its own is always empty, for when there is no building, or it has just been removed.</summary>
+        public override Storage Storage => target != null ? target : base.Storage;
+        public override Form Form => form;
+        public override float Free => target != null ? Machine.Room(target) : 0f;
+        protected override bool HasMeter => false;
+        protected override string EmptyText => ModStrings.EmptyExternal;
+        protected override string EmptyTooltip => ModStrings.EmptyExternalTooltip;
+
+        public static ExternalStorage On(Storage storage) =>
+            storage.TryGetComponent(out ExternalMark mark) && mark.Owner != null && mark.Owner.target == storage ? mark.Owner : null;
+
+        public override int Wants(int kind)
+        {
+            if (target == null || Emptying || takeOnly) return 0;
+            if (filter == null) return Network.Suits(heldKinds, kind) ? 1 : 0;
+            foreach (Tag tag in filter.AcceptedTags) if (tag.GetHash() == kind) return 1;
+            return 0;
+        }
+
+        protected override void OnSpawn()
+        {
+            foreach (Tag tag in held) heldKinds.Add(tag.GetHash());
+            base.OnSpawn();
+            Subscribe((int)GameHashes.RefreshUserMenu, OnTakeOnlyMenu);
+            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+        }
+
+        protected override void OnCleanUp()
+        {
+            Release();
+            base.OnCleanUp();
+        }
+
+        private void OnCopySettings(object data)
+        {
+            var source = (data as GameObject)?.GetComponent<ExternalStorage>();
+            if (source != null) takeOnly = source.takeOnly;
+        }
+
+        private void OnTakeOnlyMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            "action_move_to_storage", takeOnly ? ModStrings.AlsoPutIn : ModStrings.TakeOnly, () => takeOnly = !takeOnly, Action.NumActions,
+            null, null, null, takeOnly ? ModStrings.AlsoPutInTooltip : ModStrings.TakeOnlyTooltip));
+
+        private void Release()
+        {
+            if (target != null)
+            {
+                if (target.TryGetComponent(out ExternalMark mark) && mark.Owner == this) mark.Owner = null;
+                if (target.storageNetworkID < -1) target.storageNetworkID = -1;
+            }
+            target = null;
+            filter = null;
+        }
+
+        private void FindTarget()
+        {
+            Storage found = Machine.Outside(Grid.PosToCell(this));
+            ExternalStorage other = found == null ? null : On(found);
+            taken = other != null && other != this;
+            if (taken) found = null;
+            if (found == target && found != null) return;
+            Release();
+            if (hadTarget)
+            {
+                // Another building stands here now.
+                hadTarget = false;
+                held.Clear();
+                heldKinds.Clear();
+            }
+            if (found == null) return;
+            hadTarget = true;
+            target = found;
+            form = Machine.FormOf(found);
+            filter = found.GetComponent<TreeFilterable>();
+            found.gameObject.AddOrGet<ExternalMark>().Owner = this;
+        }
+
+        protected override void Refresh()
+        {
+            FindTarget();
+            base.Refresh();
+            if (target == null) return;
+            // 0 and up is a conveyor rail on the building.
+            if (target.storageNetworkID < 0) ShareId(target);
+            if (filter != null) return;
+            foreach (GameObject go in target.items)
+                if (go != null && go.GetComponent<PrimaryElement>().Mass > Network.Epsilon && heldKinds.Add(go.PrefabID().GetHash())) held.Add(go.PrefabID());
+        }
+
+        protected override string Describe()
+        {
+            if (target == null) return taken ? ModStrings.ExternalTaken : ModStrings.ExternalNeeds;
+            string text = string.Format(ModStrings.Target, target.GetProperName()) + "\n" + base.Describe();
+            if (Emptying) return text;
+            return text + "\n" + (takeOnly ? ModStrings.TakesOnly : filter != null ? ModStrings.ExternalFilter
+                : held.Count == 0 ? ModStrings.ExternalAny : string.Format(ModStrings.ExternalHeld, string.Join(", ", held.Select(tag => tag.ProperName()))));
+        }
     }
 
     public abstract class StoragePort : NetworkDevice, IPort
@@ -678,12 +808,16 @@ namespace StorageNetwork
             shelf = Machine.Shelf(Cell);
         }
 
-        /// <summary>What lies in the refrigerators and other storages that exporters of this network fill with the item.</summary>
+        /// <summary>
+        /// What lies in the refrigerators and other storages that exporters of this network fill with the item. One with an
+        /// External Storage is counted among the drives.
+        /// </summary>
         public static float OnShelves(Group group, Tag item)
         {
             var shelves = new HashSet<Storage>();
             foreach (IPort port in group.Ports)
-                if (port is StorageExporter exporter && exporter.shelf != null && exporter.goods.Contains(item)) shelves.Add(exporter.shelf);
+                if (port is StorageExporter exporter && exporter.shelf != null && exporter.goods.Contains(item)
+                    && Drive.Of(exporter.shelf)?.Group != group) shelves.Add(exporter.shelf);
             return shelves.Sum(storage => storage.GetMassAvailable(item));
         }
 

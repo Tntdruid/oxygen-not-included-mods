@@ -2,7 +2,7 @@
 
 Digital storage for solids, liquids and gases, inspired by Refined Storage for Minecraft.
 
-- **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large ones 40 W, Huge ones 80 W) and 10 W per importer, exporter, terminal or machine. A second one is a backup.
+- **Storage Controller**: powers the network. 120 W, plus 20 W per drive (Large ones 40 W, Huge ones 80 W, an External Storage 10 W) and 10 W per importer, exporter, terminal or machine. A second one is a backup.
 - **Storage Cable**: built from metal ore or refined metal. Joins neighbouring cables by itself. Can share a cell with buildings, pipes and wires. A building is connected when a cable runs through one of its cells. In the Conveyor Overlay a port icon shows where: blue when connected, grey when not.
 - **Disk Drive**: 100 t. Duplicants and Auto-Sweepers can take items out of it, and deliver the items chosen in its filter. The network ignores that filter.
 - **Autocrafter**: keeps 1-10,000 kg in stock of each chosen item by filling the queues of the machines on the network, also for ingredients that have to be made first.
@@ -13,6 +13,7 @@ Digital storage for solids, liquids and gases, inspired by Refined Storage for M
 - **Network Oil Well** (240 W): built on an Oil Reservoir, for the price of the game's Oil Well. Turns 1 kg/s of Water into 3.33 kg/s of Crude Oil and 33 g/s of Natural Gas, straight into the drives. No pressure to release.
 - **Network Link** (steel and plastic): joins its network with those of all other Network Links on the same channel (1-10), also on other planetoids and in rockets. 480 W each.
 - **Large Disk Drive** (steel) and **Huge Disk Drive** (steel and plastic): 400 t and 1600 t. Otherwise like the Disk Drive.
+- **External Storage**: built on top of a storage building, refrigerator or reservoir, also from another mod, or in the floor or wall next to it. The network then uses that building as one of its drives, and nothing has to be moved or torn down.
 - **Storage Terminal**: pick-up point for duplicants. Its list shows and searches everything in the network. Keeps 1-1000 kg ready of each chosen item (20 t in all) and sends back what is no longer chosen.
 - **Storage Importer**: built on top of a building. Moves its products, what duplicants may take out of it, and items on the floor in front of it into the Disk Drives. Without a building it is a drop-off: duplicants deliver the chosen items to it, and it takes items from the floor in its cell.
 - **Storage Exporter**: built on top of a building. Keeps it supplied with fuel or other deliveries, ingredients for queued recipes, or the contents of a storage.
@@ -39,6 +40,7 @@ All are in Conveyance and need Solid Management (`SolidManagement`); all Large a
 - An importer or exporter cannot be built in the cell of a conveyor port; use another cell of the same building.
 - A drive that has the liquid or gas chosen is filled before one that takes anything. What is no longer chosen moves to another drive that takes it, and stays if there is none.
 - "Delete Surplus" on a Liquid or Gas Drive deletes what comes in when it and all other drives that accept the same are full. Off by default. Choose what the drive accepts first: without a choice it deletes any kind.
+- An External Storage puts in a storage building only what is chosen in the building's own list, up to the limit set there, and in a reservoir only what it has held since the External Storage was built. "Only Take Out" makes the network put nothing in, and "Empty Storage" moves everything to the other drives. One per building. Do not combine it with importers or exporters of the same network on the same building: they would only move the goods in circles.
 - "Empty Drive" on any drive moves its contents to the other drives, 50 kg/s. Use it before replacing a drive with a larger one.
 - Deconstructing a Gas Drive lets the gas out, and a Liquid Drive drops bottles, as the game's own reservoirs do.
 - Deconstructing a Disk Drive drops its contents. Do that before removing the mod from a save, or the contents are lost.

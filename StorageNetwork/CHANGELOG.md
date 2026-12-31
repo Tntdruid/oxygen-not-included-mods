@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 (2026-12-31)
+
+- External Storage: built on a storage building, refrigerator or reservoir, it lets the network use the building as a drive. Old storage does not have to be emptied or torn down.
+
 ## 0.3.1 (2026-12-31)
 
 - Network Oil Well: built on an Oil Reservoir, with the price and amounts of the game's Oil Well. Water comes from the drives, and Crude Oil and Natural Gas go there. No pressure for Duplicants to release.

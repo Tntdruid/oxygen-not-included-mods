@@ -300,6 +300,7 @@ def port(p, inward, on, fluid=None, direct=False):
     """A direct one has a brass face, since it takes the place of a pipe."""
     body, light, shade = (BRASS, '#d9b679', BRASS_D) if direct else (BODY, LIGHT, SHADE)
     main, dark = (GREEN, GREEN_D) if inward else (ORANGE, ORANGE_D)
+    if inward == 2: main, dark = CYAN, CYAN_D
     if not on: main, dark = '#69736f', '#464e4c'
     p.rect(-79, -121, 20, 42, BRASS, INK, 6, 4); p.rect(59, -121, 20, 42, BRASS, INK, 6, 4)
     p.poly([(-62, -152), (-50, -164), (52, -165), (64, -152), (63, -48), (51, -37), (-51, -36), (-63, -48)], body)
@@ -315,8 +316,9 @@ def port(p, inward, on, fluid=None, direct=False):
             p.path('M46 -78 C54 -64 62 -56 62 -46 A16 16 0 0 1 30 -46 C30 -56 38 -64 46 -78 Z', ring, INK, 5)
     d = [(-11, -126), (11, -126), (11, -101), (27, -101), (0, -73), (-27, -101), (-11, -101)]
     if not inward: d = [(x, -200 - y) for x, y in d]
+    if inward == 2: d = [(0, -136), (25, -112), (10, -112), (10, -88), (25, -88), (0, -64), (-25, -88), (-10, -88), (-10, -112), (-25, -112)]
     p.poly(d, main, INK, 5)
-    if on: p.tone('M-7 -122 L-1 -122 L-1 -97 L-7 -97 Z' if inward else 'M-7 -78 L-1 -78 L-1 -103 L-7 -103 Z', '#ffffff', .45)
+    if on and inward != 2: p.tone('M-7 -122 L-1 -122 L-1 -97 L-7 -97 Z' if inward else 'M-7 -78 L-1 -78 L-1 -103 L-7 -103 Z', '#ffffff', .45)
     for x, y in ((-49, -149), (49, -150), (-49, -52)) + (() if fluid else ((49, -53),)): p.rivet(x, y)
 
 
@@ -475,6 +477,10 @@ def build_all():
         k = whole('storagenetwork_' + name, 200, 200, (art(port, inward, 0, fluid), art(port, inward, 1, fluid)), lambda on: [], lambda b: '')
         k.anim('on', [('body', 1, 0, -100)]); made.append(k)
 
+    # Both ways: the network puts in and takes out.
+    k = whole('storagenetwork_external', 200, 200, (art(port, 2, 0), art(port, 2, 1)), lambda on: [], lambda b: '')
+    k.anim('on', [('body', 1, 0, -100)]); made.append(k)
+
     for fluid in ('liquid', 'gas'):
         for inward, name in ((1, 'importer'), (0, 'exporter')):
             k = whole(f'storagenetwork_{name}_direct_{fluid}', 200, 200, (art(port, inward, 0, fluid, True), art(port, inward, 1, fluid, True)), lambda on: [], lambda b: '')
@@ -518,6 +524,7 @@ def preview(made, target):
     for i, n in enumerate(MACHINES):
         show(n, 'working_loop', 240 + i * 440, 2800, 13); show(n, 'off', 240 + i * 440, 3260); show(n, 'ui', 1950, 2520 + i * 200)
     for i, n in enumerate(('exporter_direct_liquid', 'exporter_direct_gas')): show(n, 'on', 900 + i * 200, 2240)
+    show('external', 'on', 1300, 2240); show('external', 'off', 1500, 2240)
     show('smelter', 'place', 1950, 3500)
     render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1660" viewBox="0 0 2200 3320">{"".join(out)}</svg>', 1100, 1660, target)
 

@@ -296,6 +296,39 @@ namespace StorageNetwork
             return filter == null ? null : filter.GetFilterStorage();
         }
 
+        /// <summary>The storage that an External Storage in this cell can use: a shelf, or the tank of a reservoir.</summary>
+        public static Storage Outside(int cell)
+        {
+            BuildingComplete building = At(cell);
+            // A conveyor loader sends off what it is given.
+            if (building == null || building.TryGetComponent(out SolidConduitInbox _)) return null;
+            Storage shelf = Shelf(cell);
+            return shelf != null ? shelf : building.TryGetComponent(out Reservoir _) ? building.GetComponent<Storage>() : null;
+        }
+
+        /// <summary>What a storage of the game or another mod holds, going by its categories, or else its pipe.</summary>
+        public static Form FormOf(Storage storage)
+        {
+            List<Tag> filters = storage.storageFilters;
+            if (filters != null && filters.Count > 0)
+                return filters.All(TUNING.STORAGEFILTERS.LIQUIDS.Contains) ? Form.Liquid : filters.All(TUNING.STORAGEFILTERS.GASES.Contains) ? Form.Gas : Form.Solid;
+            ConduitType pipe = storage.TryGetComponent(out Building building) ? building.Def.InputConduitType : ConduitType.None;
+            return pipe == ConduitType.Liquid ? Form.Liquid : pipe == ConduitType.Gas ? Form.Gas : Form.Solid;
+        }
+
+        /// <summary>How much more a storage may hold, also by the limit the player has set.</summary>
+        public static float Room(Storage storage)
+        {
+            float capacity = storage.capacityKg, held = storage.MassStored();
+            var control = storage.GetComponent<IUserControlledCapacity>();
+            if (control != null)
+            {
+                capacity = Mathf.Min(capacity, control.UserMaxCapacity);
+                held = control.AmountStored;
+            }
+            return capacity - storage.storageFullMargin - held <= Network.Epsilon ? 0f : capacity - held;
+        }
+
         /// <summary>The storages that <see cref="CollectWishes"/> fills in the building at this cell.</summary>
         public static HashSet<Storage> Supplied(int cell)
         {
@@ -372,17 +405,11 @@ namespace StorageNetwork
             var filter = building.GetComponent<TreeFilterable>();
             if (filter == null) return;
             Storage locker = filter.GetFilterStorage();
-            float capacity = locker.capacityKg, held = locker.MassStored();
-            var control = building.GetComponent<IUserControlledCapacity>();
-            if (control != null)
-            {
-                capacity = Mathf.Min(capacity, control.UserMaxCapacity);
-                held = control.AmountStored;
-            }
-            if (capacity - locker.storageFullMargin - held <= Network.Epsilon) return;
+            float room = Room(locker);
+            if (room <= 0f) return;
             var both = new HashSet<Tag>(filter.AcceptedTags);
             both.IntersectWith(accepted);
-            if (both.Count > 0) wishes.Add(new Wish(locker, Tag.Invalid, capacity - held, both, null, null));
+            if (both.Count > 0) wishes.Add(new Wish(locker, Tag.Invalid, room, both, null, null));
         }
 
         private sealed class Offer : IOffer
@@ -402,7 +429,8 @@ namespace StorageNetwork
             public float Mass => item.PrimaryElement.Mass;
 
             public float MoveTo(IDrive drive, float limit, float budget) =>
-                item == null ? 0f : Goods.Move(item, ((Drive)drive).Storage, limit, budget);
+                // An importer can stand on the same storage as an External Storage.
+                item == null || item.storage == ((Drive)drive).Storage ? 0f : Goods.Move(item, ((Drive)drive).Storage, limit, budget);
 
             public float Delete(float budget)
             {
@@ -435,6 +463,7 @@ namespace StorageNetwork
 
             public float TakeFrom(IDrive drive, float limit, float budget)
             {
+                if (((Drive)drive).Storage == target) return 0f;
                 List<GameObject> items = ((Drive)drive).Storage.items;
                 float moved = 0f;
                 for (int i = items.Count - 1; i >= 0 && limit - moved > Network.Epsilon; i--)

@@ -294,6 +294,12 @@ namespace StorageNetwork
         /// </summary>
         public static float Share(float flow, int kinds, float waiting) => Math.Max(0f, flow / Math.Max(1, kinds) - waiting);
 
+        /// <summary>
+        /// Whether a tank that belongs to something else may get this kind: only what it has held before, so that nothing
+        /// foreign ends up in its pipes. One that has never held anything takes what comes.
+        /// </summary>
+        public static bool Suits(ICollection<int> held, int kind) => held.Count == 0 || held.Contains(kind);
+
         /// <summary>The kind whose turn it is when several share a pipe: the one after the last. 0 when there are none.</summary>
         public static int Next(IReadOnlyList<int> kinds, int last)
         {

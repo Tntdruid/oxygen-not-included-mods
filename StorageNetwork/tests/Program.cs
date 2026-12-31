@@ -333,6 +333,7 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("kinds share the flow of a pipe", Near(Network.Share(1, 1, 0), 1) && Near(Network.Share(1, 4, 0), 0.25) && Near(Network.Share(1, 0, 0), 1));
     Check("kinds in one pipe take turns", Network.Next(new[] { 7, 8, 9 }, 7) == 8 && Network.Next(new[] { 7, 8, 9 }, 9) == 7 && Network.Next(new[] { 7 }, 7) == 7
         && Network.Next(new[] { 7, 8 }, 3) == 7 && Network.Next(new int[0], 7) == 0);
+    Check("a tank of something else gets only what it has held", Network.Suits(new int[0], Coal) && Network.Suits(new[] { Coal }, Coal) && !Network.Suits(new[] { Coal }, Iron));
     Check("a kind that is stuck gets no more", Near(Network.Share(1, 2, 0.5f), 0) && Near(Network.Share(1, 2, 2), 0) && Near(Network.Share(1, 2, 0.2f), 0.3));
 }
 {

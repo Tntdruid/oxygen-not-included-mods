@@ -50,6 +50,18 @@ namespace StorageNetwork
         public const string StopEmptyingTooltip = "Let the network fill this drive again.";
         public const string Emptying = "Emptying into the other drives";
         public const string Emptied = "Empty: can be deconstructed";
+        public const string EmptyExternal = "Empty Storage";
+        public const string EmptyExternalTooltip = "Move everything in this building to the drives of the network, for example before it is deconstructed.";
+        public const string ExternalNeeds = "Put it on a storage building or reservoir, or in its floor";
+        public const string ExternalTaken = "This building already has an External Storage";
+        public const string ExternalFilter = "Gets what is chosen in the building's own list";
+        public const string ExternalAny = "Gets anything (has held nothing yet)";
+        public const string ExternalHeld = "Gets only what it has held: {0}";
+        public const string TakesOnly = "The network only takes out";
+        public const string TakeOnly = "Only Take Out";
+        public const string TakeOnlyTooltip = "The network uses what is in this building, but puts nothing in.";
+        public const string AlsoPutIn = "Also Put In";
+        public const string AlsoPutInTooltip = "Let the network put items in this building too.";
         public const string OnlyChosen = "Stores only what is chosen";
         public const string AnyLiquid = "Stores any liquid (none chosen)";
         public const string AnyGas = "Stores any gas (none chosen)";
@@ -747,6 +759,30 @@ namespace StorageNetwork
         protected override void AddPort(GameObject go) => go.AddOrGet<Autocrafter>();
     }
 
+    public class ExternalStorageConfig : PortConfig
+    {
+        public const string ID = "StorageNetworkExternalStorage";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_external_kanim");
+
+        /// <summary>No list of its own: the building it stands on has one, or is a tank.</summary>
+        public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag)
+        {
+            GeneratedBuildings.MakeBuildingAlwaysOperational(go);
+            BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
+            Prioritizable.AddRef(go);
+            Storage storage = go.AddOrGet<Storage>();
+            storage.capacityKg = 0f;
+            storage.showInUI = false;
+            storage.showDescriptor = false;
+            storage.allowItemRemoval = false;
+            storage.allowSettingOnlyFetchMarkedItems = false;
+            go.AddOrGet<CopyBuildingSettings>().copyGroupTag = new Tag(ID);
+            AddPort(go);
+        }
+
+        protected override void AddPort(GameObject go) => go.AddOrGet<ExternalStorage>().watts = StorageController.PortWatts;
+    }
+
     public class ImporterConfig : PortConfig
     {
         public const string ID = "StorageNetworkImporter";
@@ -768,7 +804,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal or machine, and 20 W per drive (Large ones 40 W, Huge ones 80 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal or machine, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -858,6 +894,10 @@ namespace StorageNetwork
                 "Under pressure? Not any more.",
                 "Built on an Oil Reservoir. Takes Water from the Liquid Drives of a Storage Network, and puts Crude Oil there and Natural Gas in its Gas Drives. "
                 + "No pipes, and no pressure for Duplicants to release. Starts by itself.");
+            ModStrings.AddBuilding(ExternalStorageConfig.ID, "External Storage",
+                "Nobody has to move out.",
+                "Built on top of a storage building, refrigerator or reservoir, or in the floor or wall next to it, with a Storage Cable through it. A Storage Network then uses the building "
+                + "as one of its drives, and everything stays where it is. Higher priority is filled first and emptied last.");
             ModStrings.AddBuilding(ImporterConfig.ID, "Storage Importer",
                 "What is yours is now the network's.",
                 "Built on top of a building, or in the floor or wall next to it, with a Storage Cable through it. Moves the chosen products and stored items, and items on the floor "
@@ -877,7 +917,7 @@ namespace StorageNetwork
             Techs techs = Db.Get().Techs;
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
-                ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
+                ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID,
                 SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID,
                 LiquidDriveConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
@@ -1041,7 +1081,9 @@ namespace StorageNetwork
     {
         public static void Postfix(Pickupable pickup, FetchChore chore, ref bool __result)
         {
-            if (!__result || pickup.storage == null || !pickup.storage.TryGetComponent(out Drive drive)) return;
+            if (!__result || pickup.storage == null) return;
+            Drive drive = Drive.Of(pickup.storage);
+            if (drive == null) return;
             // Not the method's own destination: that is sometimes the hands of the duplicant.
             Storage target = chore.destination;
             Group group = drive.Group;
