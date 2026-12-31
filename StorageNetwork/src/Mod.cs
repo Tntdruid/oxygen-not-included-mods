@@ -102,6 +102,8 @@ namespace StorageNetwork
         public const string ClimateOnTooltip = "Heat or cool the plant when it gets too cold or too hot to grow. The heat goes to the other side of the tile.";
         public const string Sweeps = "Sucks up the chosen liquids in reach";
         public const string SweepsDownTo = "Sucks up the chosen liquids in reach, but leaves {0} in each tile";
+        public const string PurifiesAir = "Takes the chosen gases out of the air in reach";
+        public const string NoBadAir = "None of the chosen gases in reach";
         public const string NoPuddles = "None of the chosen liquids in reach";
         public const string LeaveTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSWEEPER.TITLE";
         public const string LeaveTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKSWEEPER.TOOLTIP";
@@ -896,7 +898,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Liquid Sweeper that works, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Liquid Sweeper or Network Air Purifier that works, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -935,6 +937,10 @@ namespace StorageNetwork
                 "It has never met a puddle it did not like.",
                 "Sucks up the chosen liquids from the floor up to 4 tiles away, 5 kg/s, straight into the Liquid Drives of a Storage Network. No pump, no pipes, no mopping. "
                 + "Does not reach through walls and floors.");
+            ModStrings.AddBuilding(AirPurifierConfig.ID, "Network Air Purifier",
+                "Picky about its air, and proud of it.",
+                "Takes the chosen gases out of the air up to 4 tiles away, 500 g/s, straight into the Gas Drives of a Storage Network, and leaves the rest. No pump, no pipes, no filter. "
+                + "Does not reach through walls and floors. Heavy gases gather at the floor and light ones at the ceiling, so place it there.");
             ModStrings.AddBuilding(DirectLiquidImporterConfig.ID, "Direct Liquid Importer",
                 "Cuts out the middle pipe.",
                 "Built right on the liquid output of a building, such as a Liquid Reservoir. Empties it into the Liquid Drives of a Storage Network without a pipe. Can take only the chosen liquids out of a reservoir with several.");
@@ -1042,7 +1048,7 @@ namespace StorageNetwork
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID, SensorConfig.ID,
                 SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID,
                 LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
-                GasDriveConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
+                GasDriveConfig.ID, AirPurifierConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
             techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,
                 LargeLiquidDriveConfig.ID, HugeLiquidDriveConfig.ID, LargeGasDriveConfig.ID, HugeGasDriveConfig.ID });

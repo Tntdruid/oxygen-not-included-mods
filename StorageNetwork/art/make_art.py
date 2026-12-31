@@ -388,13 +388,25 @@ def deodorizer(p, on):
     p.circle(60, -36, 8, FUME if on else LAMP_OFF, INK, 4)
     for x, y in ((-70, -176), (70, -177), (-71, -34)): p.rivet(x, y)
 
-def fan(p, turn, on):
+def fan(p, turn, on, colour=FUME):
     """Four blades. A quarter of a turn looks like the start again."""
     for i in range(4):
         a = math.radians(turn + i * 90); b = a + .85
         x, y, u, v = 39 * math.cos(a), 39 * math.sin(a), 39 * math.cos(b), 39 * math.sin(b)
-        p.path(f'M0 0 L{x:.1f} {y:.1f} A39 39 0 0 1 {u:.1f} {v:.1f} Z', FUME if on else '#7d877f', INK, 4)
+        p.path(f'M0 0 L{x:.1f} {y:.1f} A39 39 0 0 1 {u:.1f} {v:.1f} Z', colour if on else '#7d877f', INK, 4)
     p.circle(0, 0, 10, BRASS, INK, 4)
+
+
+# --- air purifier, 1 x 1: a pale cabinet with a fan behind the round grille, and a gas gauge below ---
+def airpurifier(p, on):
+    p.rect(-66, -24, 34, 20, DARK); p.rect(32, -24, 34, 20, DARK)
+    p.poly([(-80, -184), (-66, -196), (66, -197), (81, -184), (80, -30), (67, -18), (-66, -17), (-80, -30)], '#c3ced0')
+    p.tone('M-76 -182 L-64 -192 L64 -193 L76 -182 L62 -175 L-62 -174 Z', '#e8eff0', .9); p.tone('M-76 -40 L76 -41 L76 -32 L65 -22 L-64 -21 L-76 -32 Z', '#8c9a9e', .9)
+    p.circle(0, -124, 55, CYAN_D, INK, 6); p.circle(0, -124, 45, DARK, INK, 5)
+    p.rect(-52, -60, 82, 26, GLASS, INK, 5, 12)
+    p.tone('M-44 -54 L4 -54 L4 -40 L-44 -40 Z', FUME if on else '#46545a')
+    p.circle(56, -47, 9, GREEN if on else LAMP_OFF, INK, 4)
+    for x, y in ((-66, -180), (66, -181)): p.rivet(x, y)
 
 
 # --- sensor, 1 x 1: a small meter with two marks, and a lamp that shows the signal ---
@@ -607,6 +619,12 @@ def build_all():
     k.anim('on', [('fan', 1, 0, -110), ('body', 1, 0, -100)])
     k.anim('working_loop', *([('fan', 2 + i // 2, 0, -110), ('body', 1, 0, -100)] for i in range(16))); made.append(k)
 
+    k = whole('storagenetwork_airpurifier', 200, 200, (art(airpurifier, 0), art(airpurifier, 1)), lambda on: [('fan', 0, 0, -124)],
+              lambda b: group(art(fan, 20, 1, CYAN)(b), 0, -24))
+    k.symbol('fan', 90, 90, art(fan, 20, 0)(), art(fan, 20, 1, CYAN)(), *(art(fan, 20 + i * 11.25, 1, CYAN)() for i in range(8)))
+    k.anim('on', [('fan', 1, 0, -124), ('body', 1, 0, -100)])
+    k.anim('working_loop', *([('fan', 2 + i // 2, 0, -124), ('body', 1, 0, -100)] for i in range(16))); made.append(k)
+
     k = whole('storagenetwork_sensor', 200, 200, (art(sensor, 0), art(sensor, 2)), lambda on: [], lambda b: '')
     k.symbol('red', 220, 230, group(art(sensor, 1)(), 0, 100))
     k.anim('green', [('body', 1, 0, -100)]); k.anim('on', [('body', 1, 0, -100)]); k.anim('red', [('red', 0, 0, -100)]); made.append(k)
@@ -657,9 +675,10 @@ def preview(made, target):
         show(n, 'working_loop', 240 + i * 440, 2800, 13); show(n, 'off', 240 + i * 440, 3260); show(n, 'ui', 1950, 2520 + i * 200)
     for i, n in enumerate(('exporter_direct_liquid', 'exporter_direct_gas')): show(n, 'on', 900 + i * 200, 2240)
     show('sweeper_liquid', 'working_loop', 1700, 2240, 13); show('sweeper_liquid', 'off', 1900, 2240); show('sweeper_liquid', 'ui', 2080, 2240)
+    show('airpurifier', 'working_loop', 300, 3500, 5); show('airpurifier', 'off', 550, 3500); show('airpurifier', 'ui', 800, 3500); show('airpurifier', 'place', 1050, 3500); show('deodorizer', 'on', 1300, 3500)
     show('external', 'on', 1300, 2240); show('external', 'off', 1500, 2240)
     show('smelter', 'place', 1950, 3500)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1660" viewBox="0 0 2200 3320">{"".join(out)}</svg>', 1100, 1660, target)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1780" viewBox="0 0 2200 3560">{"".join(out)}</svg>', 1100, 1780, target)
 
 
 if __name__ == '__main__':

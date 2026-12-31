@@ -5,41 +5,34 @@ using UnityEngine;
 
 namespace StorageNetwork
 {
-    /// <summary>The Auto-Sweeper's cousin for liquids: sucks up the chosen ones in reach, and the network takes them from there.</summary>
+    /// <summary>Sucks up the chosen liquids or gases in reach, and the network takes them from there.</summary>
     [SerializationConfig(MemberSerialization.OptIn)]
-    public class LiquidSweeper : StoragePort, IImporter, ISingleSliderControl, ISim1000ms, IWorkWatts
+    public abstract class Sweeper : StoragePort, IImporter, ISim1000ms, IWorkWatts
     {
         public const int Range = 4;
-        /// <summary>Kilograms per second.</summary>
-        public const float Speed = 5f;
-        private const float MostLeft = 1000f;
         /// <summary>While it sucks, paid by the controller. The same as the game's Auto-Sweeper.</summary>
         public const float SweepWatts = 120f;
 
+        /// <summary>Kilograms per second.</summary>
+        protected abstract float Rate { get; }
         /// <summary>What stays in each tile.</summary>
-        [Serialize] private float leave;
+        protected virtual float Leave => 0f;
+        /// <summary>A tile with less is not worth the power.</summary>
+        protected virtual float Least => 0f;
+        /// <summary>It was taken down while it sucked.</summary>
+        protected abstract void Release(Element element, Sim.MassConsumedCallback taken);
 
         private Operational operational;
         public float Watts => operational != null && operational.IsActive ? SweepWatts : 0f;
         private string shown;
 
         protected override bool NeedsBuilding => false;
-        protected override string Idle => ModStrings.NoPuddles;
-        protected override string DescribeTarget() => leave > 0f
-            ? string.Format(ModStrings.SweepsDownTo, GameUtil.GetFormattedMass(leave)) : ModStrings.Sweeps;
         protected override string Describe() => Group != null && !operational.IsOperational ? DescribeTarget() + "\n" + ModStrings.SwitchedOff : base.Describe();
 
         protected override void OnSpawn()
         {
             operational = GetComponent<Operational>();
-            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
             base.OnSpawn();
-        }
-
-        private void OnCopySettings(object data)
-        {
-            var source = (data as GameObject)?.GetComponent<LiquidSweeper>();
-            if (source != null) leave = source.leave;
         }
 
         protected override void Refresh()
@@ -51,13 +44,14 @@ namespace StorageNetwork
         }
 
         public void Sim1000ms(float dt) => operational.SetActive(operational.IsOperational && Online && Accepted.Count > 0
-            && Group.DrivesFor(Form.Liquid).Count > 0 && Sweep(dt));
+            && Group.DrivesFor(form).Count > 0 && Sweep(dt));
 
         private bool Sweep(float dt)
         {
-            List<int> cells = Surroundings.Find(Cell, Range, element => element.IsLiquid && Accepted.Contains(element.tag));
+            List<int> cells = Surroundings.Find(Cell, Range, element => (form == Form.Liquid ? element.IsLiquid : element.IsGas) && Accepted.Contains(element.tag));
+            cells.RemoveAll(cell => Grid.Mass[cell] < Least);
             List<(int kind, float mass)> puddles = cells.ConvertAll(cell => (Grid.Element[cell].tag.GetHash(), Grid.Mass[cell]));
-            float[] amounts = Network.Sweep(puddles, leave, Speed * dt, Storage.capacityKg, Waiting);
+            float[] amounts = Network.Sweep(puddles, Leave, Rate * dt, Storage.capacityKg, Waiting);
             bool any = false;
             for (int i = 0; i < amounts.Length; i++)
             {
@@ -83,9 +77,7 @@ namespace StorageNetwork
         {
             if (taken.mass <= 0f) return;
             Element element = ElementLoader.elements[taken.elemIdx];
-            // Taken down in the meantime: a bottle, as from the rest of its contents.
-            if (this == null) LiquidSourceManager.Instance.CreateChunk(element, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount,
-                Grid.CellToPosCCC(Cell, Grid.SceneLayer.Ore));
+            if (this == null) Release(element, taken);
             else Storage.AddElement(element.id, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount, do_disease_transfer: false);
         }
 
@@ -94,6 +86,37 @@ namespace StorageNetwork
             var offers = new List<IOffer>();
             Machine.CollectStored(Storage, offers);
             return offers;
+        }
+    }
+
+    /// <summary>The Auto-Sweeper's cousin for liquids.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class LiquidSweeper : Sweeper, ISingleSliderControl
+    {
+        public const float Speed = 5f;
+        private const float MostLeft = 1000f;
+
+        [Serialize] private float leave;
+
+        protected override float Rate => Speed;
+        protected override float Leave => leave;
+        protected override string Idle => ModStrings.NoPuddles;
+        protected override string DescribeTarget() => leave > 0f
+            ? string.Format(ModStrings.SweepsDownTo, GameUtil.GetFormattedMass(leave)) : ModStrings.Sweeps;
+        /// <summary>A bottle, as from the rest of its contents.</summary>
+        protected override void Release(Element element, Sim.MassConsumedCallback taken) => LiquidSourceManager.Instance.CreateChunk(element, taken.mass,
+            taken.temperature, taken.diseaseIdx, taken.diseaseCount, Grid.CellToPosCCC(Cell, Grid.SceneLayer.Ore));
+
+        protected override void OnSpawn()
+        {
+            Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+            base.OnSpawn();
+        }
+
+        private void OnCopySettings(object data)
+        {
+            var source = (data as GameObject)?.GetComponent<LiquidSweeper>();
+            if (source != null) leave = source.leave;
         }
 
         public string SliderTitleKey => ModStrings.LeaveTitleKey;
@@ -107,13 +130,49 @@ namespace StorageNetwork
         public string GetSliderTooltip(int index) => Strings.Get(ModStrings.LeaveTooltipKey);
     }
 
-    public class LiquidSweeperConfig : FluidConfig
+    /// <summary>Takes the chosen gases out of the air, and leaves the rest.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class AirPurifier : Sweeper
+    {
+        /// <summary>As much as a Gas Pump.</summary>
+        public const float Speed = 0.5f;
+
+        protected override float Rate => Speed;
+        // Otherwise it would run for ever after the last traces.
+        protected override float Least => 0.001f;
+        protected override string Idle => ModStrings.NoBadAir;
+        protected override string DescribeTarget() => ModStrings.PurifiesAir;
+        protected override void Release(Element element, Sim.MassConsumedCallback taken) => SimMessages.AddRemoveSubstance(Cell, element.id,
+            CellEventLogger.Instance.ElementEmitted, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount);
+    }
+
+    public class LiquidSweeperConfig : SweeperConfig
     {
         public const string ID = "StorageNetworkLiquidSweeper";
+        protected override Form Form => Form.Liquid;
+        protected override float Speed => LiquidSweeper.Speed;
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_sweeper_liquid_kanim");
+        protected override Sweeper AddSweeper(GameObject go) => go.AddOrGet<LiquidSweeper>();
+    }
 
-        public override BuildingDef CreateBuildingDef()
+    public class AirPurifierConfig : SweeperConfig
+    {
+        public const string ID = "StorageNetworkAirPurifier";
+        protected override Form Form => Form.Gas;
+        protected override float Speed => AirPurifier.Speed;
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_airpurifier_kanim");
+        protected override Sweeper AddSweeper(GameObject go) => go.AddOrGet<AirPurifier>();
+    }
+
+    public abstract class SweeperConfig : FluidConfig
+    {
+        protected abstract Form Form { get; }
+        protected abstract float Speed { get; }
+        protected abstract Sweeper AddSweeper(GameObject go);
+
+        protected static BuildingDef CreateDef(string id, string anim)
         {
-            BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, 1, 1, "storagenetwork_sweeper_liquid_kanim", 30, 30f,
+            BuildingDef def = BuildingTemplates.CreateBuildingDef(id, 1, 1, anim, 30, 30f,
                 BUILDINGS.CONSTRUCTION_MASS_KG.TIER3, MATERIALS.REFINED_METALS, 1600f, BuildLocationRule.Anywhere,
                 BUILDINGS.DECOR.PENALTY.TIER1, NOISE_POLLUTION.NOISY.TIER0);
             def.SelfHeatKilowattsWhenActive = 1f;
@@ -122,7 +181,7 @@ namespace StorageNetwork
             def.Overheatable = false;
             def.ViewMode = OverlayModes.SolidConveyor.ID;
             def.AudioCategory = "Metal";
-            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SolidConveyorIDs, ID);
+            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SolidConveyorIDs, id);
             return def;
         }
 
@@ -130,10 +189,10 @@ namespace StorageNetwork
         {
             BuildingConfigManager.Instance.IgnoreDefaultKComponent(typeof(RequiresFoundation), prefab_tag);
             // Two seconds of work.
-            AddStorage(go, Form.Liquid, 2f * LiquidSweeper.Speed);
+            AddStorage(go, Form, 2f * Speed);
             AddFilter(go);
             go.AddOrGet<CopyBuildingSettings>().copyGroupTag = prefab_tag;
-            go.AddOrGet<LiquidSweeper>().form = Form.Liquid;
+            AddSweeper(go).form = Form;
         }
 
         public override void DoPostConfigurePreview(BuildingDef def, GameObject go) => ShowRange(go);
@@ -149,8 +208,8 @@ namespace StorageNetwork
         private static void ShowRange(GameObject go)
         {
             var range = go.AddOrGet<RangeVisualizer>();
-            range.RangeMin = new Vector2I(-LiquidSweeper.Range, -LiquidSweeper.Range);
-            range.RangeMax = new Vector2I(LiquidSweeper.Range, LiquidSweeper.Range);
+            range.RangeMin = new Vector2I(-Sweeper.Range, -Sweeper.Range);
+            range.RangeMax = new Vector2I(Sweeper.Range, Sweeper.Range);
         }
     }
 }

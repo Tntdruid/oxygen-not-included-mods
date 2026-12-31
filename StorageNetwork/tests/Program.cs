@@ -83,6 +83,9 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a sweeper stops when its buffer is full", Suck(new[] { (1, 100f) }, waiting: _ => 10).Sum() == 0);
     got = Suck(new[] { (1, 1f), (2, 100f) }, waiting: kind => kind == 1 ? 5 : 0);
     Check("a liquid the drives have no room for does not hold up another", Near(got[0], 0) && Near(got[1], 5));
+    // As the air purifier calls it: 500 g a second, with room for 1 kg.
+    got = Network.Sweep(new[] { (1, 1.8f), (1, 0.1f), (2, 0.3f) }, 0, 0.5f, 1, _ => 0);
+    Check("the air purifier takes no more than 500 g a second in all, thin air first", Near(got.Sum(), 0.5) && Near(got[1], 0.1) && Near(got[2], 0.3) && Near(got[0], 0.1));
     Check("a dry floor gives nothing", Suck(new (int, float)[0]).Length == 0);
 }
 {

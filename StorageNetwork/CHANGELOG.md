@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 (2026-12-31)
+
+- New building: Network Air Purifier. Takes the gases you choose out of the air up to 4 tiles away, 500 g/s, straight into the Gas Drives, and leaves the rest. No pump, pipes or filter.
+
 ## 0.10.0 (2026-12-31)
 
 - Autocrafter: the list also shows what the machines on the network can make but you have never had, such as Pepper Bread. Before, the first one had to be ordered by hand.
