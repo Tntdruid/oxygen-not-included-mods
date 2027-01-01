@@ -58,6 +58,13 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("deliveries go on until there is nearly no room", Network.Welcomes(true, 1000) && !Network.Welcomes(true, 100));
 }
 {
+    string wrapped = Network.Wrap("Takes the chosen gases out of the air in reach\nOffline: no powered controller", 38);
+    Check("a long status line is broken between words", wrapped == "Takes the chosen gases out of the air\nin reach\nOffline: no powered controller");
+    Check("a broken line keeps its indent", Network.Wrap("    Pepper Bread: lacks Grain", 20) == "    Pepper Bread:\n    lacks Grain");
+    Check("a link takes no room and stays whole", Network.Wrap("Serves <link=\"A B\">Oil Well</link>", 15) == "Serves <link=\"A B\">Oil Well</link>");
+    Check("an empty line and a long word are left alone", Network.Wrap("a\n\nabcdefgh", 4) == "a\n\nabcdefgh");
+}
+{
     Check("a sensor starts at the low limit", Network.Filling(false, 5, 5, 20) && !Network.Filling(false, 6, 5, 20));
     Check("a sensor goes on until the high limit", Network.Filling(true, 19, 5, 20) && !Network.Filling(true, 20, 5, 20));
     Check("a sensor with equal limits does not flicker at the limit", !Network.Filling(false, 5, 5, 5) && !Network.Filling(true, 5, 5, 5) && Network.Filling(false, 4, 5, 5));

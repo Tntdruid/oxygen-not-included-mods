@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace StorageNetwork
 {
@@ -406,6 +407,37 @@ namespace StorageNetwork
             if (kinds.Count == 0) return 0;
             for (int i = 0; i < kinds.Count; i++) if (kinds[i] == last) return kinds[(i + 1) % kinds.Count];
             return kinds[0];
+        }
+
+        /// <summary>
+        /// Breaks long lines between words: the game cuts off a status line at the edge of its panel. A line keeps its indent,
+        /// and the tags around a name, such as links, take no room.
+        /// </summary>
+        public static string Wrap(string text, int width)
+        {
+            var lines = new List<string>();
+            foreach (string line in text.Split('\n'))
+            {
+                string indent = line.Substring(0, line.Length - line.TrimStart(' ').Length);
+                string current = null;
+                int length = 0;
+                // A space inside a tag does not part two words.
+                foreach (string word in Regex.Split(line.Substring(indent.Length), " (?![^<>]*>)"))
+                {
+                    int size = Regex.Replace(word, "<[^<>]*>", "").Length;
+                    if (current != null && length + 1 + size <= width)
+                    {
+                        current += " " + word;
+                        length += 1 + size;
+                        continue;
+                    }
+                    if (current != null) lines.Add(current);
+                    current = indent + word;
+                    length = indent.Length + size;
+                }
+                lines.Add(current);
+            }
+            return string.Join("\n", lines);
         }
 
         /// <summary>The names, at most three, that a misspelled search is closest to. Empty when nothing is close.</summary>

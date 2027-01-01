@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1 (2027-01-01)
+
+- Fixed: long status lines were cut off at the edge of the panel. They now go on the next line, in all buildings.
+
 ## 0.11.0 (2026-12-31)
 
 - New building: Network Air Purifier. Takes the gases you choose out of the air up to 4 tiles away, 500 g/s, straight into the Gas Drives, and leaves the rest. No pump, pipes or filter.
