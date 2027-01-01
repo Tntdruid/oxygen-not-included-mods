@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 (2027-01-01)
+
+- New: Network Suit Dock, a Jet Suit Dock without pipes or wires that works with the game's Jet Suit Checkpoint, also next to ordinary docks. Oxygen and fuel come from the network. It always has room for a suit that comes home: the one it holds goes into the Disk Drives, or waits in the dock with up to 3 others while those are full. An empty one gets a suit from there, and worn suits are repaired in a Network Workshop.
+- Fixed: the Suit Return left suits on the floor that duplicants or Flydos were to fetch for a dock that had requested one. It now takes back such a request and puts the suit in a dock itself.
+- The Suit Return takes back the request of a dock whose suit is out with a duplicant. A dock that waits for a suit takes none from a duplicant coming home, so the suit was dropped. Mods that request a new suit each time one is taken did that to all docks.
+- Fixed: a dock could be left empty for a suit that had moved to another dock.
+
 ## 0.15.2 (2027-01-01)
 
 - Fixed: the game stuttered every few seconds when a Storage Terminal takes deliveries. It counted everything in the drives again for each kind of item there is, which took about 0.2 s in a large colony.

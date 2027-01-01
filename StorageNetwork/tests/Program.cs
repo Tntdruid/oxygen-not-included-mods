@@ -201,6 +201,20 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     var jet = new[] { "Jet" };
     Check("a suit on the floor goes to a free dock of its own kind", SuitPlan.Next(jet, 0, new[] { other, full, ready }, 4, out int suit, out int dock) && suit == 0 && dock == 2);
     Check("a dock that has ordered one comes first", SuitPlan.Next(jet, 0, new[] { ready, ordered }, 4, out _, out dock) && dock == 1);
+    var orderedOut = new SuitDock { Kind = "Jet", Ordered = true, Expected = true };
+    Check("the dock of a suit that is out does not order another, or the duplicant drops its own", SuitPlan.TakesBack(orderedOut, false));
+    Check("nobody is sent for a suit on the floor here", SuitPlan.TakesBack(ordered, true));
+    Check("other orders stand", !SuitPlan.TakesBack(ordered, false) && !SuitPlan.TakesBack(ready, true));
+    var last = new Dictionary<int, int> { [1] = 10, [2] = 20 };
+    SuitPlan.Remember(last, 3, 10);
+    Check("a suit is expected in the last dock it was in only", last.Count == 2 && last[3] == 10 && last[2] == 20);
+    Check("a dock takes another suit when the drives have room, or else keeps a few itself",
+        SuitPlan.Takes(true, true, 4, 4) && SuitPlan.Takes(true, false, 3, 4) && !SuitPlan.Takes(true, false, 4, 4) && !SuitPlan.Takes(false, true, 0, 4));
+    var docks = new List<int> { 1, 2, 3, 4, 5 };
+    SuitPlan.ToEnd(docks, n => n % 2 == 1);
+    Check("docks with a suit come after the empty ones, in the same order", docks.SequenceEqual(new[] { 2, 4, 1, 3, 5 }));
+    Check("the fuel there is most of is used", SuitPlan.Most(new Dictionary<string, float> { ["Ethanol"] = 5, ["Petroleum"] = 9 }, out string fuel) && fuel == "Petroleum");
+    Check("and none without any", !SuitPlan.Most(new Dictionary<string, float> { ["Ethanol"] = 0 }, out _));
     Check("with all docks full it is kept", SuitPlan.Next(jet, 0, new[] { full, other }, 4, out suit, out dock) && suit == 0 && dock == -1);
     Check("and stays there", !SuitPlan.Next(jet, 1, new[] { full }, 4, out _, out _));
     Check("the dock of a suit that is out is left for it", !SuitPlan.Next(jet, 1, new[] { expected }, 4, out _, out _));

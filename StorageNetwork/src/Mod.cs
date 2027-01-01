@@ -153,6 +153,13 @@ namespace StorageNetwork
         public const string RepairLacks = "A worn suit cannot be repaired without {0}";
         public const string WorkshopStands = "A worn suit waits for the Network Workshop, which is not running";
         public const string NoRepair = "Repairs need a Storage Cable to a Network Workshop";
+        public const string SuitReady = "A charged suit is ready";
+        public const string SuitCharges = "Charges the suit";
+        public const string JetFuel = "Jet pack fuel";
+        public const string NoSuitInNetwork = "Empty. Takes the next suit that comes into the network";
+        public const string DockSwaps = "Always has room for a suit that comes home";
+        public const string DockKeeps = "The Disk Drives have no room for a suit. Spare suits kept here: {0} of {1}";
+        public const string DockNoRoom = "Takes no more suits: the Disk Drives are full, and so is the dock with {0} spare ones";
         public const string SuitsKept = "Suits kept: {0} of {1}";
         public const string DocksNear = "Suit docks in reach: {0}";
         public const string NoDocks = "No suit docks in reach";
@@ -987,7 +994,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Item Sweeper, Network Liquid Sweeper or Network Air Purifier that works, up to 240 W per Network Cooler, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Item Sweeper, Network Liquid Sweeper or Network Air Purifier that works, 120 W per Network Suit Dock that charges a suit, up to 240 W per Network Cooler, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -1142,6 +1149,10 @@ namespace StorageNetwork
                 "Squeezes oil until it gives up and becomes furniture.",
                 "Turns Petroleum, or another liquid that the Polymer Press can use, into Plastic, as fast as a Polymer Press but without pipes. Takes the liquid from a Storage Network, and puts the Plastic, "
                 + "Steam and Carbon Dioxide there. Queue it yourself, or let an Autocrafter keep Plastic in stock.");
+            ModStrings.AddBuilding(NetworkSuitDockConfig.ID, "Network Suit Dock",
+                "There is always room at the dock.",
+                "A Jet Suit Dock without pipes or wires, for the Jet Suit Checkpoint. Oxygen and fuel come from a Storage Network. Always takes a suit from a duplicant that comes home: if it has one already, "
+                + "that goes into the Disk Drives, and up to 4 wait in the dock while those are full. Gets a suit from the drives when it is empty, and has worn ones repaired in a Network Workshop.");
             ModStrings.AddBuilding(SuitReturnConfig.ID, "Suit Return",
                 "It has opinions about duplicants who leave their things on the floor.",
                 "Picks up suits from the floor up to 12 tiles away, also through walls, and puts them in suit docks there. Keeps up to 4 while the docks are taken, and leaves room for the suits that "
@@ -1188,6 +1199,7 @@ namespace StorageNetwork
                 GasDriveConfig.ID, AirPurifierConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
             techs.Get("SolidManagement").unlockedItemIDs.Add(SuitReturnConfig.ID);
+            techs.Get("Jetpacks").unlockedItemIDs.Add(NetworkSuitDockConfig.ID);
             if (WirelessChargerConfig.Available) techs.Get("SolidManagement").unlockedItemIDs.Add(WirelessChargerConfig.ID);
             techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,
                 LargeLiquidDriveConfig.ID, HugeLiquidDriveConfig.ID, LargeGasDriveConfig.ID, HugeGasDriveConfig.ID });

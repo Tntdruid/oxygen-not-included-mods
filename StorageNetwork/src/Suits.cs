@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using KSerialization;
 using TUNING;
 using UnityEngine;
@@ -19,26 +20,18 @@ namespace StorageNetwork
         /// <summary>Seconds to move one suit.</summary>
         private const float MoveTime = 2f;
 
-        private sealed class Repair
-        {
-            public Tag Worn;
-            public string Suit;
-            public ComplexRecipe Recipe;
-            public NetworkMachine Machine;
-        }
-
         /// <summary>Dock to the suit last seen in it, both by instance ID.</summary>
         [Serialize] private Dictionary<int, int> lastSuit = new Dictionary<int, int>();
 
         /// <summary>Suits sent for repair that are yet to come back, by kind.</summary>
         [Serialize] private Dictionary<string, int> sent = new Dictionary<string, int>();
 
+        private static readonly AccessTools.FieldRef<SuitLocker, FetchChore> Fetching = AccessTools.FieldRefAccess<SuitLocker, FetchChore>("fetchChore");
+
         private Operational operational;
         private int docks;
-        private List<Repair> repairs = new List<Repair>();
+        private RepairDesk desk;
         private HashSet<string> wanted = new HashSet<string>();
-        /// <summary>What keeps a worn suit in the drives from being repaired, or null.</summary>
-        private string lacking;
         private float work;
         private bool waiting;
         private string shown;
@@ -50,6 +43,7 @@ namespace StorageNetwork
         {
             base.OnPrefabInit();
             operational = GetComponent<Operational>();
+            desk = new RepairDesk(this);
         }
 
         protected override void OnSpawn()
@@ -59,18 +53,21 @@ namespace StorageNetwork
             base.OnSpawn();
         }
 
+        /// <summary>It orders the repairs of its network.</summary>
+        public bool Repairs => SwitchedOn && operational.IsOperational;
+
         private bool SwitchedOn => operational.GetFlag(LogicOperationalController.LogicOperationalFlag) && GetComponent<BuildingEnabledButton>().IsEnabled;
 
         public void Sim1000ms(float dt)
         {
             List<SuitLocker> lockers = Lockers();
             docks = lockers.Count;
+            if (SwitchedOn && operational.IsOperational) TakeBackOrders(lockers);
             List<SuitDock> spots = lockers.ConvertAll(Look);
             bool busy = false;
             waiting = false;
-            lacking = null;
             wanted.Clear();
-            repairs = Repairs();
+            desk.Look();
             if (SwitchedOn)
             {
                 LetGo();
@@ -81,14 +78,14 @@ namespace StorageNetwork
                 busy = SuitPlan.Next(kinds, kept, spots, Room, out int which, out int dock);
                 waiting = !busy && suits.Count > 0;
                 Pickupable broken = null;
-                if (!busy && repairs.Count > 0 && Group.DrivesFor(Form.Solid).Count > 0 && Worn().Count() < Room)
+                if (!busy && desk.Count > 0 && Group.DrivesFor(Form.Solid).Count > 0 && Worn().Count() < Room)
                 {
-                    broken = Loose(item => item.ReservedAmount <= 0f && RepairOf(item) is Repair repair && spots.Any(spot => spot.Kind == repair.Suit)).FirstOrDefault();
+                    broken = Loose(item => item.ReservedAmount <= 0f && desk.Of(item) is RepairDesk.Repair repair && spots.Any(spot => spot.Kind == repair.Suit)).FirstOrDefault();
                     busy = broken != null;
                 }
                 if (operational.IsOperational)
                 {
-                    OrderRepairs();
+                    desk.Order();
                     foreach (SuitDock spot in spots)
                         if (!kinds.Contains(spot.Kind) && (spot.Ordered || (spot.Ready && !spot.Expected && Sent(spot.Kind) > 0))) wanted.Add(spot.Kind);
                 }
@@ -99,7 +96,7 @@ namespace StorageNetwork
                     work = 0f;
                     if (broken != null)
                     {
-                        string kind = RepairOf(broken).Suit;
+                        string kind = desk.Of(broken).Suit;
                         sent[kind] = Sent(kind) + 1;
                         Move(broken, Storage);
                     }
@@ -113,63 +110,6 @@ namespace StorageNetwork
         protected override void Refresh() => Show();
 
         private int Sent(string kind) => sent.TryGetValue(kind, out int count) ? count : 0;
-
-        private Repair RepairOf(Pickupable item) => repairs.Find(repair => repair.Worn == item.KPrefabID.PrefabTag);
-
-        /// <summary>Everything the Network Workshops here can mend, once for each material it can be done with.</summary>
-        private List<Repair> Repairs()
-        {
-            var found = new List<Repair>();
-            if (!Online) return found;
-            foreach (NetworkMachine machine in Group.Ports.OfType<NetworkMachine>())
-                foreach (ComplexRecipe recipe in machine.Fabricator.GetRecipes())
-                    foreach (ComplexRecipe.RecipeElement need in recipe.ingredients)
-                        if (Assets.TryGetPrefab(need.material) is GameObject prefab && prefab.TryGetComponent(out RepairableEquipment _) && recipe.IsRequiredTechOrPOIUnlocked())
-                            found.Add(new Repair { Worn = need.material, Suit = recipe.results[0].material.Name, Recipe = recipe, Machine = machine });
-            return found;
-        }
-
-        private float InTerminals(Tag tag) => Group.Ports.OfType<StorageTerminal>().Sum(terminal => terminal.Storage.GetAmountAvailable(tag));
-
-        private static IEnumerable<ComplexRecipe.RecipeElement> Materials(Repair way) => way.Recipe.ingredients.Where(need => need.material != way.Worn);
-
-        private SuitPlan.Source Find(Repair way, ComplexRecipe.RecipeElement need) =>
-            SuitPlan.Find(need.amount - PICKUPABLETUNING.MINIMUM_PICKABLE_AMOUNT, way.Machine.InNetwork(need.material), InTerminals(need.material));
-
-        /// <summary>Terminals keep their goods for duplicants, and may have all there is of a material.</summary>
-        private void FromTerminals(Repair way, ComplexRecipe.RecipeElement need)
-        {
-            float missing = need.amount * FetchChore.GetMassPerUnit(need.material);
-            foreach (StorageTerminal terminal in Group.Ports.OfType<StorageTerminal>())
-                foreach (GameObject item in terminal.Storage.items.ToList())
-                    if (missing > Network.Epsilon && item != null && item.HasTag(need.material) && item.TryGetComponent(out Pickupable piece))
-                        missing -= Goods.Move(piece, way.Machine.Fabricator.inStorage, missing, missing);
-        }
-
-        /// <summary>One order for each worn suit in the network, but only with the materials there.</summary>
-        private void OrderRepairs()
-        {
-            foreach (IGrouping<Tag, Repair> ways in repairs.GroupBy(repair => repair.Worn))
-            {
-                float worn = ways.First().Machine.InNetwork(ways.Key);
-                foreach (NetworkMachine machine in ways.Select(way => way.Machine).Distinct())
-                    worn += machine.Fabricator.inStorage.GetAmountAvailable(ways.Key) + machine.Fabricator.buildStorage.GetAmountAvailable(ways.Key);
-                if (worn < 0.5f) continue;
-                int orders = SuitPlan.Orders(Mathf.RoundToInt(worn), ways.Select(way => way.Machine.Fabricator.GetRecipeQueueCount(way.Recipe)), ComplexFabricator.QUEUE_INFINITE);
-                if (orders <= 0) continue;
-                List<Repair> running = ways.Where(way => way.Machine.GetComponent<Operational>().IsOperational).ToList();
-                Repair best = running.FirstOrDefault(way => Materials(way).All(need => Find(way, need) != SuitPlan.Source.None));
-                if (best == null)
-                {
-                    lacking = running.Count == 0 ? ModStrings.WorkshopStands : string.Format(ModStrings.RepairLacks, string.Join(" / ",
-                        running.SelectMany(way => Materials(way).Where(need => Find(way, need) == SuitPlan.Source.None)).Select(need => need.material.ProperName()).Distinct()));
-                    continue;
-                }
-                foreach (ComplexRecipe.RecipeElement need in Materials(best))
-                    if (Find(best, need) == SuitPlan.Source.Terminals) FromTerminals(best, need);
-                best.Machine.Fabricator.SetRecipeQueueCount(best.Recipe, best.Machine.Fabricator.GetRecipeQueueCount(best.Recipe) + 1);
-            }
-        }
 
         private IEnumerable<Pickupable> Worn() => Storage.items.Where(item => item != null && item.TryGetComponent(out RepairableEquipment _)).Select(item => item.GetComponent<Pickupable>());
 
@@ -215,18 +155,28 @@ namespace StorageNetwork
             return found;
         }
 
+        private void TakeBackOrders(List<SuitLocker> lockers)
+        {
+            foreach (SuitLocker locker in lockers)
+            {
+                Pickupable target = Fetching(locker)?.fetchTarget;
+                if (SuitPlan.TakesBack(Look(locker), target != null && target.storage == null && InReach(Grid.PosToCell(target)))) locker.ConfigNoSuit();
+            }
+        }
+
         private SuitDock Look(SuitLocker locker)
         {
             int id = locker.GetComponent<KPrefabID>().InstanceID;
             KPrefabID inside = locker.GetStoredOutfit();
-            if (inside != null) lastSuit[id] = inside.InstanceID;
+            if (inside != null) SuitPlan.Remember(lastSuit, id, inside.InstanceID);
             bool enabled = !locker.TryGetComponent(out BuildingEnabledButton button) || button.IsEnabled;
             return new SuitDock
             {
                 Kind = locker.OutfitTags[0].Name,
-                Ready = enabled && locker.CanDropOffSuit(),
+                Ready = enabled && inside == null && locker.CanDropOffSuit(),
                 Ordered = enabled && inside == null && locker.smi.sm.isWaitingForSuit.Get(locker.smi),
-                Expected = inside == null && lastSuit.TryGetValue(id, out int suit) && IsWorn(suit),
+                // One on the network always makes room.
+                Expected = inside == null && !locker.TryGetComponent(out NetworkSuitDock _) && lastSuit.TryGetValue(id, out int suit) && IsWorn(suit),
             };
         }
 
@@ -283,8 +233,8 @@ namespace StorageNetwork
             if (waiting) text += "\n" + ModStrings.DocksTaken;
             int away = sent.Values.Sum();
             if (away > 0) text += "\n" + string.Format(ModStrings.InRepair, away);
-            if (lacking != null) text += "\n" + lacking;
-            else if (repairs.Count == 0) text += "\n" + ModStrings.NoRepair;
+            if (desk.Lacking != null) text += "\n" + desk.Lacking;
+            else if (desk.Count == 0) text += "\n" + ModStrings.NoRepair;
             else if (State == PortState.NoDrive) text += "\n" + ModStrings.NoDriveFor(form);
             else if (State == PortState.Full) text += "\n" + ModStrings.Full;
             else if (State == PortState.Refused) text += "\n" + ModStrings.Refused;

@@ -750,6 +750,51 @@ namespace StorageNetwork
             return kept < room && kept < suits.Count;
         }
 
+        /// <summary>
+        /// Whether to take back the order of a dock. One that waits for a suit takes none from a duplicant coming home, so the dock of
+        /// a suit that is out must not. And an order that has someone fetch a suit from the floor here only keeps it from being moved.
+        /// </summary>
+        public static bool TakesBack(SuitDock dock, bool fetchesFromHere) => dock.Ordered && (dock.Expected || fetchesFromHere);
+
+        /// <summary>Notes the suit in a dock. It is expected back there only, and not where it was before.</summary>
+        public static void Remember(Dictionary<int, int> lastSuit, int dock, int suit)
+        {
+            if (lastSuit.TryGetValue(dock, out int known) && known == suit) return;
+            var before = new List<int>();
+            foreach (KeyValuePair<int, int> pair in lastSuit) if (pair.Value == suit) before.Add(pair.Key);
+            foreach (int other in before) lastSuit.Remove(other);
+            lastSuit[dock] = suit;
+        }
+
+        /// <summary>Whether a dock that has a suit can take another: the drives have room, or there is some left in the dock itself.</summary>
+        public static bool Takes(bool online, bool drivesHaveRoom, int spares, int most) => online && (drivesHaveRoom || spares < most);
+
+        /// <summary>What there is most of, or false when there is nothing.</summary>
+        public static bool Most<T>(Dictionary<T, float> stock, out T best)
+        {
+            best = default;
+            float most = Network.Epsilon;
+            foreach (KeyValuePair<T, float> kind in stock)
+            {
+                if (kind.Value <= most) continue;
+                most = kind.Value;
+                best = kind.Key;
+            }
+            return most > Network.Epsilon;
+        }
+
+        /// <summary>Those that match go last. The order is otherwise kept.</summary>
+        public static void ToEnd<T>(List<T> list, Func<T, bool> matches)
+        {
+            for (int i = 0, left = list.Count; left > 0; left--)
+            {
+                T item = list[i];
+                if (!matches(item)) { i++; continue; }
+                list.RemoveAt(i);
+                list.Add(item);
+            }
+        }
+
         public enum Source { None, Drives, Terminals }
 
         /// <summary>Where a repair gets its material: from the drives if they have enough, otherwise from what terminals keep for duplicants.</summary>
