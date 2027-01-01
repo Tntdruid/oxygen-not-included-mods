@@ -19,7 +19,9 @@ namespace StorageNetwork
         /// <param name="chosen">What the exporter on the machine may bring; empty is everything.</param>
         /// <param name="piped">Liquids and gases go through the machine's own pipes, and not through the network.</param>
         /// <param name="marked">Only the material that is marked in the recipe window.</param>
-        public Workshop(ComplexFabricator machine, int cell, HashSet<Tag> chosen, Dictionary<int, Tag> names, bool piped = true, bool marked = false)
+        /// <param name="reserved">True for a recipe whose ingredients are to stay in the network for now.</param>
+        public Workshop(ComplexFabricator machine, int cell, HashSet<Tag> chosen, Dictionary<int, Tag> names, bool piped = true, bool marked = false,
+            System.Func<ComplexRecipe, bool> reserved = null)
         {
             Ready = machine.GetComponent<Operational>().IsOperational;
             this.machine = machine;
@@ -29,7 +31,7 @@ namespace StorageNetwork
             {
                 if (!recipe.IsRequiredTechOrPOIUnlocked()) continue;
                 if (chosen.Count > 0 && Machine.Solids(recipe.ingredients).Any(tag => !chosen.Contains(tag))) continue;
-                var craft = new Craft { Source = recipe, Barred = marked && !IsMarked(recipe) };
+                var craft = new Craft { Source = recipe, Barred = marked && !IsMarked(recipe), Reserved = reserved != null && reserved(recipe) };
                 foreach (ComplexRecipe.RecipeElement need in recipe.ingredients) craft.Need(Kind(need), Mass(need), piped ? Machine.FormOf(need.material) : Form.Solid);
                 foreach (ComplexRecipe.RecipeElement give in recipe.results) craft.Give(Kind(give), Mass(give), piped ? Machine.FormOf(give.material) : Form.Solid);
                 Crafts.Add(craft);
@@ -62,7 +64,7 @@ namespace StorageNetwork
     [SerializationConfig(MemberSerialization.OptIn)]
     public class Autocrafter : StoragePort, ISingleSliderControl, ISim4000ms
     {
-        private const float MinTarget = 1f, MaxTarget = 10000f;
+        private const float MinTarget = 1f, MaxTarget = 20000f;
         private static readonly HashSet<object> Nothing = new HashSet<object>();
 
         [Serialize] private float target = 100f;
@@ -172,7 +174,7 @@ namespace StorageNetwork
                 if (port is NetworkMachine own)
                 {
                     if (own.GetComponent<BuildingEnabledButton>().IsEnabled)
-                        machines[own.GetComponent<BuildingComplete>()] = new Workshop(own.Fabricator, own.Cell, new HashSet<Tag>(), names, piped: false, marked: own.OnlyMarked);
+                        machines[own.GetComponent<BuildingComplete>()] = new Workshop(own.Fabricator, own.Cell, new HashSet<Tag>(), names, piped: false, marked: own.OnlyMarked, reserved: own.Reserves);
                     continue;
                 }
                 if (!(port is StorageImporter importer)) continue;

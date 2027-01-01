@@ -447,6 +447,12 @@ namespace StorageNetwork
             return budget < MaxFlow ? PortState.Working : PortState.Missing;
         }
 
+        /// <summary>
+        /// What duplicants must bring of a material for an upgrade: nothing when the drives have the rest, and otherwise all of
+        /// the rest, so that the drives are not emptied while it waits.
+        /// </summary>
+        public static float ToBring(float need, float brought, float stock) => brought + stock >= need - Epsilon ? 0f : need - brought;
+
         /// <summary>How much a terminal should fetch: whole pieces only, at least one, and not for a small shortage.</summary>
         public static float Refill(float stored, float keep, float unit)
         {

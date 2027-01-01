@@ -10,6 +10,8 @@ namespace StorageNetwork
         public object Source;
         /// <summary>The player wants another material for it. Never ordered, but what is already queued still counts.</summary>
         public bool Barred;
+        /// <summary>The player wants to keep what is left of the ingredients, so for now it counts as lacking them.</summary>
+        public bool Reserved;
         /// <summary>Kind and mass for one batch.</summary>
         public readonly Dictionary<int, float> Needs = new Dictionary<int, float>(), Gives = new Dictionary<int, float>();
 
@@ -146,6 +148,7 @@ namespace StorageNetwork
 
         private int Possible(Craft craft)
         {
+            if (craft.Reserved) return 0;
             float batches = 1e6f;
             foreach (KeyValuePair<int, float> need in craft.Needs)
                 if (need.Value > 0f) batches = Math.Min(batches, (Free(need.Key) + Epsilon) / need.Value);
@@ -216,6 +219,7 @@ namespace StorageNetwork
         {
             foreach (KeyValuePair<int, float> need in craft.Needs)
             {
+                if (craft.Reserved) return need.Key;
                 if (Free(need.Key) + Coming(need.Key) + Epsilon >= need.Value) continue;
                 if (path.Contains(need.Key) || path.Count > 8 || ++steps > 2000) return need.Key;
                 path.Add(need.Key);

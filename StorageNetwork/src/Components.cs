@@ -135,6 +135,13 @@ namespace StorageNetwork
 
         protected void NetworkChanged() => net?.Changed();
 
+        /// <summary>For a building that is about to be replaced.</summary>
+        public void Disconnect()
+        {
+            net?.Remove(this);
+            net = null;
+        }
+
         /// <summary>The game never lets duplicants or sweepers carry between storages with the same id, so nothing goes in circles.</summary>
         protected void ShareId(Storage storage)
         {
@@ -144,8 +151,7 @@ namespace StorageNetwork
 
         protected override void OnCleanUp()
         {
-            net?.Remove(this);
-            net = null;
+            Disconnect();
             base.OnCleanUp();
         }
 
@@ -429,6 +435,9 @@ namespace StorageNetwork
 
         protected bool Emptying => emptying;
 
+        /// <summary>What the game does not copy with the settings.</summary>
+        public void TakeOver(Drive old) => emptying = old.emptying;
+
         public virtual int Wants(int kind)
         {
             if (emptying) return 0;
@@ -506,7 +515,8 @@ namespace StorageNetwork
         }
 
         protected override string Describe() => (Group == null ? ModStrings.NoCable : Online ? ModStrings.Online : ModStrings.Offline)
-            + (emptying ? "\n" + (Storage.MassStored() <= Network.Epsilon ? ModStrings.Emptied : ModStrings.Emptying) : "");
+            + (emptying ? "\n" + (Storage.MassStored() <= Network.Epsilon ? ModStrings.Emptied : ModStrings.Emptying) : "")
+            + (TryGetComponent(out DriveUpgrade upgrade) ? upgrade.Describe() : "");
     }
 
     /// <summary>Holds liquids or gases. Only importers and exporters use it.</summary>

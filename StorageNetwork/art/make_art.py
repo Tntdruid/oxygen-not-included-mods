@@ -219,7 +219,8 @@ MACHINES = {  # body, shade, light, trim
     'smelter': ('#7a5a50', '#5a4039', '#a8837a', '#d9a05a'), 'crusher': ('#7d7668', '#5e584c', '#aaa392', BRASS),
     'kitchen': ('#8fa39a', '#6b7d75', '#c4d3cb', '#d98a6a'), 'purifier': ('#5a7f8f', '#426070', '#8db3c2', BRASS),
     'terrarium': ('#5f7f63', '#456049', '#93b596', BRASS), 'workshop': ('#6a6490', '#4f4a6e', '#9d97c0', '#d9b25a'),
-    'generator': ('#9a7f45', '#735d31', '#cdb47a', '#c9d2d6')}
+    'generator': ('#9a7f45', '#735d31', '#cdb47a', '#c9d2d6'),
+    'press': ('#8a6a7c', '#684e5d', '#bd9db0', BRASS)}
 
 def machine(p, on, kind):
     BODY, SHADE, LIGHT, TRIM = MACHINES[kind]
@@ -251,7 +252,7 @@ def work(p, kind, n):
     """Twelve steps of work behind the window; -1 is at rest."""
     go = n >= 0; turn = n if go else 0
     wave = lambda phase: math.sin((turn + phase) / 6 * math.pi)
-    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540', 'terrarium': '#22382f', 'workshop': '#2b2a3d', 'generator': '#2a2420'}[kind], 'none', 0, 9)
+    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540', 'terrarium': '#22382f', 'workshop': '#2b2a3d', 'generator': '#2a2420', 'press': '#2c2430'}[kind], 'none', 0, 9)
     if kind == 'smelter':
         for i, x in enumerate((-56, -28, 0, 28, 56)):
             if go:
@@ -295,6 +296,18 @@ def work(p, kind, n):
         p.circle(0, -18, 15, LIGHT, INK, 5)
         if go and turn % 4 < 2:
             for s in (-1, 1): p.path(f'M{s * 64} -34 L{s * 56} -24 L{s * 66} -14 L{s * 57} -2', 'none', '#fff3a8', 5)
+    elif kind == 'press':
+        # A ram comes down on a block of plastic, and a little steam gets out.
+        down = (0, 8, 24, 44, 52, 52, 52, 40, 26, 14, 5, 0)[turn] if go else 0
+        for s in (-1, 1): p.rect(-82 if s < 0 else 66, -92, 16, 176, '#8b8478', INK, 5, 3)
+        p.rect(-16, -92, 32, 46 + down, '#b9c0c2', INK, 5)
+        p.rect(-60, -50 + down, 120, 30, BRASS if go else '#8d8474', INK, 6, 5); p.tone(f'M-54 {-30 + down} L54 {-30 + down} L54 {-24 + down} L-54 {-24 + down} Z', BRASS_D, .8)
+        top = max(-4 + 0, -18 + down) if go else 14
+        p.rect(-46, top, 92, 62 - top, '#e7a3c4' if go else '#a98a9a', INK, 6, 7); p.tone(f'M-38 {top + 7} L-10 {top + 7} L-20 {54} L-38 {54} Z', '#ffffff', .3)
+        p.rect(-88, 62, 176, 24, '#5d6468', INK, 6, 4)
+        if go:
+            for i, x in enumerate((-60, 60, -54, 56)):
+                y = 44 - ((turn + i * 3) % 12) * 5; p.circle(round(x + 4 * wave(i * 3), 1), y, (7, 6, 5, 7)[i], '#f0e9f2', INK, 2)
     elif kind == 'workshop':
         # A helmet on a stand, and a welding arm going back and forth.
         x = 34 * wave(0) if go else 46
@@ -821,7 +834,9 @@ def preview(made, target):
     show('airpurifier', 'working_loop', 300, 3500, 5); show('airpurifier', 'off', 550, 3500); show('airpurifier', 'ui', 800, 3500); show('airpurifier', 'place', 1050, 3500); show('deodorizer', 'on', 1300, 3500)
     show('external', 'on', 1300, 2240); show('external', 'off', 1500, 2240)
     show('smelter', 'place', 1950, 3500)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="2670" viewBox="0 0 2200 5340">{"".join(out)}</svg>', 1100, 2670, target)
+    out.append('<rect y="5340" width="2200" height="460" fill="#6d8078"/>')
+    for i, (a, f) in enumerate((('working_loop', 4), ('working_loop', 18), ('off', 0), ('ui', 0), ('place', 0))): show('press', a, 240 + i * 430, 5780, f)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="2900" viewBox="0 0 2200 5800">{"".join(out)}</svg>', 1100, 2900, target)
 
 
 if __name__ == '__main__':

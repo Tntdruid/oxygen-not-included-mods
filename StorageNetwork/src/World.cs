@@ -441,7 +441,7 @@ namespace StorageNetwork
 
         /// <summary>What a machine lacks for its queue.</summary>
         /// <param name="accepted">What may be brought, or null for anything.</param>
-        public static void CollectIngredients(ComplexFabricator fabricator, HashSet<Tag> accepted, List<IWish> wishes)
+        public static void CollectIngredients(ComplexFabricator fabricator, HashSet<Tag> accepted, List<IWish> wishes, System.Func<Tag, bool> reserved = null)
         {
             var missing = new Dictionary<Tag, float>();
             foreach (ComplexRecipe recipe in fabricator.GetRecipes())
@@ -456,6 +456,7 @@ namespace StorageNetwork
             }
             foreach (KeyValuePair<Tag, float> need in missing)
             {
+                if (reserved != null && reserved(need.Key)) continue;
                 float units = need.Value - fabricator.inStorage.GetAmountAvailable(need.Key);
                 if (units < PICKUPABLETUNING.MINIMUM_PICKABLE_AMOUNT) continue;
                 wishes.Add(new Wish(fabricator.inStorage, need.Key, units * FetchChore.GetMassPerUnit(need.Key), accepted,

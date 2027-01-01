@@ -128,6 +128,11 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a sensor with equal limits does not flicker at the limit", !Network.Filling(false, 5, 5, 5) && !Network.Filling(true, 5, 5, 5) && Network.Filling(false, 4, 5, 5));
 }
 {
+    Check("an upgrade needs no duplicants when the drives have the materials", Network.ToBring(400, 0, 400) == 0 && Network.ToBring(400, 300, 100) == 0);
+    Check("and otherwise they bring all that is still missing", Network.ToBring(400, 0, 399) == 400 && Network.ToBring(400, 300, 50) == 100);
+    Check("and nothing when they have brought it all", Network.ToBring(400, 400, 0) == 0);
+}
+{
     Check("the terrarium makes as much as ten of the game's own", Near(AlgaeFarm.Speed * AlgaeFarm.Oxygen, 0.4) && Near(AlgaeFarm.Speed * AlgaeFarm.Water, 3));
     Check("the terrarium neither makes nor loses mass", Near(AlgaeFarm.OxygenShare + AlgaeFarm.DirtyShare, 1) && Near(3.3f * AlgaeFarm.DirtyShare, 2.9));
     Check("the terrarium uses no more algae than it has, or has water for", Near(AlgaeFarm.Request(9, 90, 1), 0.3) && Near(AlgaeFarm.Request(9, 1, 1), 0.1)
@@ -389,6 +394,15 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("but what is queued of it still counts", a.Queue["wood"] == 0);
     fuels[Plant] = 0;
     Check("and the chosen one is named when it runs out", Plan(fuels, Carbon, 30, out lacking, new Crafter(coal, wood)) == CraftState.Missing && lacking == Plant);
+    coal.Barred = false;
+    coal.Reserved = true; fuels[Plant] = 400;
+    a = new Crafter(coal, wood); Plan(fuels, Carbon, 1000, out _, a);
+    Check("what is to stay in the network is not used while there is another material", a.Queue["coal"] == 0 && a.Queue["wood"] == Planner.MaxBatches);
+    a = new Crafter(coal);
+    Check("and without another it counts as lacking", Plan(fuels, Carbon, 30, out lacking, a) == CraftState.Missing && lacking == Coal && a.Queue["coal"] == 0);
+    coal.Reserved = false;
+    Plan(fuels, Carbon, 30, out _, a);
+    Check("and is used again when there is more", a.Queue["coal"] == 3);
     var involved = new Planner(new List<ICrafter> { new Crafter(iron, steel, there), new Crafter(carbon) }, k => 0).Involved(new[] { Steel });
     Check("the recipes of the whole chain are known", involved.SetEquals(new object[] { "iron", "steel", "carbon" }));
     Check("an amount per duplicant is for all of them", Planner.Goal(2, 1, 5) == 10 && Planner.Goal(2, 1, 6) == 12);

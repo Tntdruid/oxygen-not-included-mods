@@ -139,6 +139,8 @@ namespace StorageNetwork
         public const string PartsFromDuplicants = "Duplicants bring it";
         public const string UpgradeBattery = "Upgrade";
         public const string UpgradeBatteryTooltip = "Makes the battery larger, so that it holds {0}. Costs {1}, from the drives of its Storage Network or else brought by duplicants. It keeps its charge and runs meanwhile.";
+        public const string UpgradeDriveTooltip = "Turns it into a {0} where it stands, with room for {1}. Costs {2}, from the drives of its Storage Network or else brought by duplicants. Contents and settings stay, and it gives back what it was made of.";
+        public const string UpgradeNotResearched = "Research {0} first";
         public const string StopUpgrade = "Cancel Upgrade";
         public const string StopUpgradeTooltip = "Keep the size it has. What was already brought falls out.";
         public const string RunningLow = "Running low: {0}";
@@ -147,6 +149,9 @@ namespace StorageNetwork
         public const string NothingLow = "The chosen items last more than {0} cycles";
         public const string WarnTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKMONITOR.TITLE";
         public const string WarnTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKMONITOR.TOOLTIP";
+        public const string PressRecipe = "Presses {0} into {1}.";
+        public const string PressTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKPRESS.TITLE";
+        public const string PressTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKPRESS.TOOLTIP";
         public const string NoFuelChosen = "No fuel chosen: pick one in the list";
         public const string MakesPower = "Makes {0} from {1}";
         public const string VentsWaste = "No room in the drives: waste goes into the room";
@@ -378,6 +383,8 @@ namespace StorageNetwork
         // The game counts what a storage holds in whole grams, which goes wrong above 2147 t.
         protected virtual float Capacity => 100000f;
         protected virtual float Watts => 20f;
+        /// <summary>What it can be upgraded to, or null.</summary>
+        protected virtual string Next => LargeDiskDriveConfig.ID;
 
         public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_drive_kanim",
             BUILDINGS.CONSTRUCTION_MASS_KG.TIER4, MATERIALS.REFINED_METALS);
@@ -417,6 +424,7 @@ namespace StorageNetwork
             go.AddOrGet<CopyBuildingSettings>().copyGroupTag = new Tag(ID); // the same for all sizes
             go.AddOrGet<UserNameable>();
             go.AddOrGet<DiskDrive>().watts = Watts;
+            DriveUpgrade.AddTo(go, Next);
         }
 
         public override void DoPostConfigureComplete(GameObject go) => FilterPlan.AddTo(go);
@@ -427,6 +435,7 @@ namespace StorageNetwork
         public new const string ID = "StorageNetworkLargeDiskDrive";
         protected override float Capacity => 400000f;
         protected override float Watts => 40f;
+        protected override string Next => HugeDiskDriveConfig.ID;
         public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_drive_large_kanim",
             BUILDINGS.CONSTRUCTION_MASS_KG.TIER4, new[] { "Steel" });
     }
@@ -436,6 +445,7 @@ namespace StorageNetwork
         public new const string ID = "StorageNetworkHugeDiskDrive";
         protected override float Capacity => 1600000f;
         protected override float Watts => 80f;
+        protected override string Next => null;
         public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_drive_huge_kanim",
             new[] { 800f, 200f }, new[] { "Steel", "Plastic" });
     }
@@ -500,6 +510,8 @@ namespace StorageNetwork
         protected abstract string Id { get; }
         /// <summary>1 is the ordinary one; 2 and 3 hold four times as much as the one before.</summary>
         protected virtual int Size => 1;
+        /// <summary>What it can be upgraded to, or null.</summary>
+        protected abstract string Next { get; }
 
         public override BuildingDef CreateBuildingDef()
         {
@@ -524,6 +536,7 @@ namespace StorageNetwork
             var drive = go.AddOrGet<FluidDrive>();
             drive.form = form;
             drive.watts = Size == 3 ? 80f : Size == 2 ? 40f : 20f;
+            DriveUpgrade.AddTo(go, Next);
         }
     }
 
@@ -532,12 +545,14 @@ namespace StorageNetwork
         public const string ID = "StorageNetworkLiquidDrive";
         protected override Form Form => Form.Liquid;
         protected override string Id => ID;
+        protected override string Next => LargeLiquidDriveConfig.ID;
     }
 
     public class LargeLiquidDriveConfig : LiquidDriveConfig
     {
         public new const string ID = "StorageNetworkLargeLiquidDrive";
         protected override string Id => ID;
+        protected override string Next => HugeLiquidDriveConfig.ID;
         protected override int Size => 2;
     }
 
@@ -545,6 +560,7 @@ namespace StorageNetwork
     {
         public new const string ID = "StorageNetworkHugeLiquidDrive";
         protected override string Id => ID;
+        protected override string Next => null;
         protected override int Size => 3;
     }
 
@@ -553,12 +569,14 @@ namespace StorageNetwork
         public const string ID = "StorageNetworkGasDrive";
         protected override Form Form => Form.Gas;
         protected override string Id => ID;
+        protected override string Next => LargeGasDriveConfig.ID;
     }
 
     public class LargeGasDriveConfig : GasDriveConfig
     {
         public new const string ID = "StorageNetworkLargeGasDrive";
         protected override string Id => ID;
+        protected override string Next => HugeGasDriveConfig.ID;
         protected override int Size => 2;
     }
 
@@ -566,6 +584,7 @@ namespace StorageNetwork
     {
         public new const string ID = "StorageNetworkHugeGasDrive";
         protected override string Id => ID;
+        protected override string Next => null;
         protected override int Size => 3;
     }
 
@@ -1102,6 +1121,12 @@ namespace StorageNetwork
                 "One size fits most. The rest get a bigger helmet.",
                 "Makes the recipes of the Crafting Station, Textile Loom, Exosuit Forge and Apothecary, without Duplicants: suits, clothes, medicine and more. Takes the ingredients "
                 + "from a Storage Network and puts the products back.");
+            Strings.Add(ModStrings.PressTitleKey, "Liquid to Keep in Network");
+            Strings.Add(ModStrings.PressTooltipKey, "It only uses a liquid while the network has more of it than this, so that there is some left for generators.");
+            ModStrings.AddBuilding(PolymerPressConfig.ID, "Network Polymer Press",
+                "Squeezes oil until it gives up and becomes furniture.",
+                "Turns Petroleum, or another liquid that the Polymer Press can use, into Plastic, as fast as a Polymer Press but without pipes. Takes the liquid from a Storage Network, and puts the Plastic, "
+                + "Steam and Carbon Dioxide there. Queue it yourself, or let an Autocrafter keep Plastic in stock.");
             ModStrings.AddBuilding(PurifierConfig.ID, "Network Water Purifier",
                 "Do not ask where it has been.",
                 "Turns Polluted Water from the Liquid Drives of a Storage Network into Water, up to 10 kg/s, without pipes. Uses sand or another filter material from the Disk Drives, "
@@ -1134,7 +1159,7 @@ namespace StorageNetwork
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID, SensorConfig.ID, MonitorConfig.ID,
-                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, WorkshopConfig.ID, GeneratorConfig.ID, NetworkBatteryConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID, CoolerConfig.ID, RadiatorConfig.ID,
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, WorkshopConfig.ID, PolymerPressConfig.ID, GeneratorConfig.ID, NetworkBatteryConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID, CoolerConfig.ID, RadiatorConfig.ID,
                 ItemSweeperConfig.ID, LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, AirPurifierConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
@@ -1288,7 +1313,7 @@ namespace StorageNetwork
     }
 
     /// <summary>
-    /// The game shows the title of a slider only when it is alone in the panel, and the filter list is there too.
+    /// The game shows the title of a slider only when it is alone in the panel, and the filter or recipe list is there too.
     /// So the title stands below the slider, between the smallest and the largest value.
     /// </summary>
     [HarmonyPatch(typeof(SingleSliderSideScreen), nameof(SingleSliderSideScreen.SetTarget))]
@@ -1309,7 +1334,8 @@ namespace StorageNetwork
             if (new_target == null || __instance.sliderSets == null || __instance.sliderSets.Count == 0) return;
             SliderSet set = __instance.sliderSets[0];
             Transform found = set.valueSlider.transform.Find(LabelName);
-            bool ours = new_target.TryGetComponent(out NetworkDevice device) && device is ISingleSliderControl && new_target.TryGetComponent(out TreeFilterable _);
+            bool ours = new_target.TryGetComponent(out NetworkDevice device) && device is ISingleSliderControl
+                && (new_target.TryGetComponent(out TreeFilterable _) || new_target.TryGetComponent(out NetworkFabricator _));
             if (!ours)
             {
                 if (found != null) found.gameObject.SetActive(false);

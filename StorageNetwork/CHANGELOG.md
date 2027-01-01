@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 (2027-01-01)
+
+- New: the Network Polymer Press turns Petroleum from the drives into Plastic, without pipes. An Autocrafter can keep Plastic in stock with it. It leaves a chosen amount of the liquid for generators (500 kg to begin with).
+- New: **Upgrade** on a Disk, Liquid or Gas Drive turns it into the next size where it stands. Contents and settings stay, and the old materials come back. The drives supply the new ones, or duplicants bring them.
+- An Autocrafter can keep up to 20 t of each item, before 10 t.
+
 ## 0.12.2 (2027-01-01)
 
 - Fixed: the Network Generator made only 667 W from Petroleum when a mod with a smaller generator for the same fuel was on, such as Ronivans Legacy. It now makes 2 kW again, and the same goes for other fuels.

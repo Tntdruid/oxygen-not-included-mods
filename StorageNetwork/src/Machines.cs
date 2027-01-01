@@ -72,11 +72,15 @@ namespace StorageNetwork
         public List<IWish> Wishes()
         {
             var wishes = new List<IWish>();
-            if (GetComponent<Operational>().IsOperational) Machine.CollectIngredients(Fabricator, null, wishes);
+            if (GetComponent<Operational>().IsOperational) Machine.CollectIngredients(Fabricator, null, wishes, Reserved);
             return wishes;
         }
 
-        private IEnumerable<ComplexRecipe> Queued() => Fabricator.GetRecipes().Where(Fabricator.IsRecipeQueued);
+        /// <summary>True when what there is of an ingredient is to stay in the network for now.</summary>
+        protected virtual bool Reserved(Tag ingredient) => false;
+        public bool Reserves(ComplexRecipe recipe) => recipe.ingredients.Any(need => Reserved(need.material));
+
+        protected IEnumerable<ComplexRecipe> Queued() => Fabricator.GetRecipes().Where(Fabricator.IsRecipeQueued);
 
         protected override string Describe()
         {
@@ -121,6 +125,10 @@ namespace StorageNetwork
         [SerializeField] public bool killsGerms;
         /// <summary>A new one starts at once with every recipe in an endless queue.</summary>
         [SerializeField] public bool startsByItself;
+        /// <summary>Kelvin. Steam would condense at the temperature of the other products. 0 leaves it alone.</summary>
+        [SerializeField] public float gasTemperature;
+        /// <summary>Kilograms of each gas that wait for room in the drives. The rest goes into the room. 0 keeps all of it.</summary>
+        [SerializeField] public float mostGas;
         [Serialize] private bool started;
 
         /// <summary>True the first time only, so a queue that the player has emptied stays empty.</summary>
@@ -138,7 +146,23 @@ namespace StorageNetwork
             if (killsGerms)
                 foreach (GameObject go in outStorage.items)
                     if (go != null && go.TryGetComponent(out PrimaryElement element)) element.ModifyDiseaseCount(-element.DiseaseCount, "StorageNetwork");
+            if (gasTemperature > 0f) TendGases(recipe);
             return products;
+        }
+
+        private void TendGases(ComplexRecipe recipe)
+        {
+            foreach (GameObject go in outStorage.items)
+                if (go != null && go.TryGetComponent(out PrimaryElement gas) && gas.Element.IsGas) gas.Temperature = gasTemperature;
+            foreach (ComplexRecipe.RecipeElement result in recipe.results)
+            {
+                Element element = ElementLoader.GetElement(result.material);
+                if (element == null || !element.IsGas) continue;
+                float spill = outStorage.GetMassAvailable(element.tag) - mostGas;
+                if (mostGas <= 0f || spill <= 0f) continue;
+                outStorage.ConsumeIgnoringDisease(element.tag, spill);
+                SimMessages.AddRemoveSubstance(Grid.PosToCell(this), element.id, CellEventLogger.Instance.ElementEmitted, spill, gasTemperature, byte.MaxValue, 0);
+            }
         }
     }
 
@@ -280,9 +304,11 @@ namespace StorageNetwork
             BuildingTemplates.CreateComplexFabricatorStorage(go, machine);
             foreach (Storage storage in new[] { machine.inStorage, machine.buildStorage, machine.outStorage }) storage.SetDefaultStoredItemModifiers(Closed);
             go.AddOrGet<CopyBuildingSettings>();
-            go.AddOrGet<NetworkMachine>();
+            AddPort(go);
             Configure(machine);
         }
+
+        protected virtual void AddPort(GameObject go) => go.AddOrGet<NetworkMachine>();
 
         protected virtual void Configure(NetworkFabricator machine) { }
 
