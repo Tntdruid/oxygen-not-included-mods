@@ -128,6 +128,14 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a sensor with equal limits does not flicker at the limit", !Network.Filling(false, 5, 5, 5) && !Network.Filling(true, 5, 5, 5) && Network.Filling(false, 4, 5, 5));
 }
 {
+    float[] shares = Network.ShareCharge(new float[] { 100, 20, 118 }, 120, 105);
+    Check("the emptiest power bank is charged first, and none too much", shares.SequenceEqual(new float[] { 5, 100, 0 }));
+    Check("a charger saves up for a Flydo on the floor, also while another is near", Network.Spendable(480, 2000, true) == 0);
+    Check("and otherwise gives what it has, up to its limit", Network.Spendable(480, 2000, false) == 480 && Network.Spendable(9000, 2000, false) == 2000);
+    Check("with plenty of charge all are filled", Network.ShareCharge(new float[] { 100, 20, 120 }, 120, 1000).SequenceEqual(new float[] { 20, 100, 0 }));
+    Check("and without any nobody gets any", Network.ShareCharge(new float[] { 100, 20 }, 120, 0).Sum() == 0 && Network.ShareCharge(new float[0], 120, 50).Length == 0);
+}
+{
     Check("an upgrade needs no duplicants when the drives have the materials", Network.ToBring(400, 0, 400) == 0 && Network.ToBring(400, 300, 100) == 0);
     Check("and otherwise they bring all that is still missing", Network.ToBring(400, 0, 399) == 400 && Network.ToBring(400, 300, 50) == 100);
     Check("and nothing when they have brought it all", Network.ToBring(400, 400, 0) == 0);

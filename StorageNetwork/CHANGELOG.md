@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0 (2027-01-01)
+
+- New: the Wireless Charger charges the power banks inside Flydos up to 12 tiles away while they work, and gets Flydos that have run out going again. Needs the Bionic Booster Pack.
+
 ## 0.13.0 (2027-01-01)
 
 - New: the Network Polymer Press turns Petroleum from the drives into Plastic, without pipes. An Autocrafter can keep Plastic in stock with it. It leaves a chosen amount of the liquid for generators (500 kg to begin with).

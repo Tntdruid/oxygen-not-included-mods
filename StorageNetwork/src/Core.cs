@@ -448,6 +448,24 @@ namespace StorageNetwork
         }
 
         /// <summary>
+        /// What a charger may give to those that still fly. Nothing while it saves up to get one on the floor going again, or a
+        /// single one that stays near would take it all for ever.
+        /// </summary>
+        public static float Spendable(float stored, float most, bool saving) => saving ? 0f : Math.Min(stored, most);
+
+        /// <summary>What each battery gets of a budget. The emptiest is filled first, since it is the next to run out.</summary>
+        public static float[] ShareCharge(IList<float> charges, float capacity, float budget)
+        {
+            var shares = new float[charges.Count];
+            foreach (int i in Enumerable.Range(0, charges.Count).OrderBy(n => charges[n]))
+            {
+                shares[i] = Math.Max(0f, Math.Min(budget, capacity - charges[i]));
+                budget -= shares[i];
+            }
+            return shares;
+        }
+
+        /// <summary>
         /// What duplicants must bring of a material for an upgrade: nothing when the drives have the rest, and otherwise all of
         /// the rest, so that the drives are not emptied while it waits.
         /// </summary>

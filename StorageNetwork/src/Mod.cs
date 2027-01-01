@@ -149,6 +149,13 @@ namespace StorageNetwork
         public const string NothingLow = "The chosen items last more than {0} cycles";
         public const string WarnTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKMONITOR.TITLE";
         public const string WarnTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKMONITOR.TOOLTIP";
+        public const string ChargerHolds = "Charge: {0} of {1}";
+        public const string ChargerNoPower = "No power from the wire";
+        public const string Charges = "Flydos in reach: {0}, charging with {1}";
+        public const string FlydosNear = "Flydos in reach: {0}";
+        public const string NoFlydos = "No Flydos in reach";
+        public const string ReviveWaits = "Without a power bank: {0}. Getting charge for it";
+        public const string NoEmptyBank = "Without a power bank: {0}. No empty one in reach";
         public const string PressRecipe = "Presses {0} into {1}.";
         public const string PressTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKPRESS.TITLE";
         public const string PressTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKPRESS.TOOLTIP";
@@ -1127,6 +1134,10 @@ namespace StorageNetwork
                 "Squeezes oil until it gives up and becomes furniture.",
                 "Turns Petroleum, or another liquid that the Polymer Press can use, into Plastic, as fast as a Polymer Press but without pipes. Takes the liquid from a Storage Network, and puts the Plastic, "
                 + "Steam and Carbon Dioxide there. Queue it yourself, or let an Autocrafter keep Plastic in stock.");
+            if (WirelessChargerConfig.Available) ModStrings.AddBuilding(WirelessChargerConfig.ID, "Wireless Charger",
+                "Flydos feel a tingle. They have asked us not to stop.",
+                "Charges the rechargeable Power Banks inside Flydos up to 12 tiles away, also through walls, while they work. Gets a Flydo that has run out going again with an empty Power Bank "
+                + "that lies in reach. Fills its own battery from a power wire, and needs no Storage Cable.");
             ModStrings.AddBuilding(PurifierConfig.ID, "Network Water Purifier",
                 "Do not ask where it has been.",
                 "Turns Polluted Water from the Liquid Drives of a Storage Network into Water, up to 10 kg/s, without pipes. Uses sand or another filter material from the Disk Drives, "
@@ -1163,6 +1174,7 @@ namespace StorageNetwork
                 ItemSweeperConfig.ID, LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, AirPurifierConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
+            if (WirelessChargerConfig.Available) techs.Get("SolidManagement").unlockedItemIDs.Add(WirelessChargerConfig.ID);
             techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,
                 LargeLiquidDriveConfig.ID, HugeLiquidDriveConfig.ID, LargeGasDriveConfig.ID, HugeGasDriveConfig.ID });
         }

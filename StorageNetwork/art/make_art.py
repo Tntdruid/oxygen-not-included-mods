@@ -526,6 +526,29 @@ def ribs(p, heat):
     for x in (-62, -31, 0, 31, 62): p.rect(x - 11, -62, 22, 124, colour, INK, 6, 8); p.tone(f'M{x - 5} -50 L{x - 1} -50 L{x - 1} 48 L{x - 5} 48 Z', '#ffffff', .35)
 
 
+# --- wireless charger, 1 x 2: a coil on a stand, with rings of power around the ball on top ---
+def charger(p, on):
+    p.rect(-74, -26, 34, 24, DARK); p.rect(40, -26, 34, 24, DARK)
+    p.poly([(-82, -128), (-66, -148), (66, -149), (83, -128), (82, -16), (-82, -14)], '#4f7f86')
+    p.tone('M-77 -126 L-63 -143 L63 -144 L78 -126 L62 -119 L-62 -118 Z', '#a3ccd0', .9); p.tone('M-79 -46 L79 -48 L79 -20 L-79 -18 Z', '#3a6168', .85)
+    p.rect(-50, -108, 100, 50, DARK, INK, 6, 7)
+    p.poly([(8, -104), (-22, -80), (-4, -80), (-10, -62), (22, -87), (4, -87)], '#ffd75a' if on else LAMP_OFF, INK, 3)
+    p.circle(58, -32, 8, GREEN if on else LAMP_OFF, INK, 4); p.path('M-60 -32 L-16 -32', 'none', INK, 6)
+    p.rect(-15, -270, 30, 124, '#8b9499', INK, 6, 4)
+    for y in (-166, -188, -210, -232): p.rect(-38, y - 9, 76, 18, BRASS, INK, 5, 9)
+    p.circle(0, -290, 42, '#c9d2d6', INK, 7); p.tone('M-32 -276 A34 34 0 0 0 32 -276 A42 42 0 0 1 -32 -276', '#7d888d', .8)
+    p.circle(0, -290, 20, CYAN if on else LAMP_OFF, INK, 5); p.tone('M-26 -306 A30 30 0 0 1 -6 -322 L-8 -314 A24 24 0 0 0 -20 -302 Z', '#ffffff', .6)
+
+def waves(p, n):
+    """Rings on their way out; -1 is none."""
+    if n < 0: return
+    for i in range(2):
+        r = 52 + (n + i * 6) % 12 * 3.4
+        for s in (-1, 1):
+            a = [(s * r * math.cos(math.radians(t)), r * math.sin(math.radians(t))) for t in (-42, 42)]
+            p.path(f'M{a[0][0]:.1f} {a[0][1]:.1f} A{r:.1f} {r:.1f} 0 0 {1 if s > 0 else 0} {a[1][0]:.1f} {a[1][1]:.1f}', 'none', CYAN, 7)
+
+
 # --- monitor, 1 x 1: a screen with a curve and bars ---
 def monitor(p, state):
     """0 is off, 1 is well and 2 is a warning."""
@@ -711,6 +734,11 @@ def build_all():
     k = whole('storagenetwork_external', 200, 200, (art(port, 2, 0), art(port, 2, 1)), lambda on: [], lambda b: '')
     k.anim('on', [('body', 1, 0, -100)]); made.append(k)
 
+    k = whole('storagenetwork_charger', 200, 400, (art(charger, 0), art(charger, 1)), lambda on: [], lambda b: group(art(waves, 2)(b), 0, -90))
+    k.symbol('waves', 200, 200, *(art(waves, n)() for n in range(12)))
+    k.anim('on', [('body', 1, 0, -200)])
+    k.anim('working_loop', *([('waves', i // 3, 0, -290), ('body', 1, 0, -200)] for i in range(36))); made.append(k)
+
     for fluid in ('liquid', 'gas'):
         for inward, name in ((1, 'importer'), (0, 'exporter')):
             k = whole(f'storagenetwork_{name}_direct_{fluid}', 200, 200, (art(port, inward, 0, fluid, True), art(port, inward, 1, fluid, True)), lambda on: [], lambda b: '')
@@ -836,7 +864,9 @@ def preview(made, target):
     show('smelter', 'place', 1950, 3500)
     out.append('<rect y="5340" width="2200" height="460" fill="#6d8078"/>')
     for i, (a, f) in enumerate((('working_loop', 4), ('working_loop', 18), ('off', 0), ('ui', 0), ('place', 0))): show('press', a, 240 + i * 430, 5780, f)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="2900" viewBox="0 0 2200 5800">{"".join(out)}</svg>', 1100, 2900, target)
+    out.append('<rect y="5800" width="2200" height="440" fill="#6d8078"/>')
+    for i, (a, f) in enumerate((('working_loop', 4), ('working_loop', 20), ('on', 0), ('off', 0), ('ui', 0), ('place', 0))): show('charger', a, 200 + i * 330, 6220, f)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="3120" viewBox="0 0 2200 6240">{"".join(out)}</svg>', 1100, 3120, target)
 
 
 if __name__ == '__main__':
