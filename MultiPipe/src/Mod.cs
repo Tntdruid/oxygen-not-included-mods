@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using KMod;
+using Newtonsoft.Json.Linq;
 using TUNING;
 using UnityEngine;
 
@@ -371,6 +372,64 @@ namespace MultiPipe
         public static void Postfix(GameObject sourceGameObject, ref ObjectLayer __result)
         {
             if (sourceGameObject.TryGetComponent(out MultiPipePortPlan _)) __result = sourceGameObject.GetComponent<Building>().Def.ObjectLayer;
+        }
+    }
+
+    /// <summary>The game's button for building a copy takes the material along, but no settings.</summary>
+    [HarmonyPatch(typeof(PlanScreen), nameof(PlanScreen.CopyBuildingOrder), typeof(Building))]
+    public static class CopyBuildingPatch
+    {
+        internal static readonly CopiedChannel Copied = new CopiedChannel();
+
+        public static void Postfix(Building building)
+        {
+            if (building.TryGetComponent(out ChannelChoice source)) Copied.Remember(building.Def.PrefabID, source.Channel);
+        }
+    }
+
+    /// <summary>Copying once more with nothing selected builds the last one again, so its channel stays.</summary>
+    [HarmonyPatch(typeof(PlanScreen), nameof(PlanScreen.CopyBuildingOrder), typeof(BuildingDef), typeof(string))]
+    public static class CopyAgainPatch
+    {
+        public static void Prefix(BuildingDef buildingDef, out int? __state) =>
+            __state = CopyBuildingPatch.Copied.Find(buildingDef.PrefabID, out int channel) ? channel : (int?)null;
+
+        public static void Postfix(BuildingDef buildingDef, int? __state)
+        {
+            if (__state != null) CopyBuildingPatch.Copied.Remember(buildingDef.PrefabID, __state.Value);
+        }
+    }
+
+    /// <summary>A building picked in the menu is a new one, not a copy.</summary>
+    [HarmonyPatch(typeof(PlanScreen), nameof(PlanScreen.OnSelectBuilding))]
+    public static class PickBuildingPatch
+    {
+        public static void Prefix() => CopyBuildingPatch.Copied.Forget();
+    }
+
+    [HarmonyPatch(typeof(BuildTool), "PostProcessBuild")]
+    public static class BuildCopyPatch
+    {
+        public static void Postfix(GameObject builtItem)
+        {
+            if (builtItem != null && builtItem.TryGetComponent(out ChannelChoice target)
+                && CopyBuildingPatch.Copied.Find(builtItem.GetComponent<Building>().Def.PrefabID, out int channel))
+                target.Channel = channel;
+        }
+    }
+
+    /// <summary>The mod Blueprints Expanded finds these two methods by their names, and stores the channel in its blueprints.</summary>
+    public static class BlueprintsSupport
+    {
+        public static JObject Blueprints_GetData(GameObject go) =>
+            go.TryGetComponent(out ChannelChoice source) ? new JObject { { "Channel", source.Channel } } : null;
+
+        public static void Blueprints_SetData(GameObject go, JObject data)
+        {
+            if (data?["Channel"] == null || !go.TryGetComponent(out ChannelChoice target)) return;
+            // It also comes right after construction, and must not undo a channel picked on the plan in the meantime.
+            if (target is MultiPipePort port && port.JustBuilt) return;
+            target.TakeChannel(data["Channel"].Value<int>());
         }
     }
 

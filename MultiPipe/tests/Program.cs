@@ -264,6 +264,17 @@ float Total(Network net, int length, int element) => Enumerable.Range(0, length)
     net.Remove(net.Find(3)); net.Add(new Node(3, 40, null)); net.Remove(net.Find(4)); net.Add(new Node(4, 20, null));
     Check("larger pipes in their place end it", Found(0) == "" && Near(net.GetPool(0, 0).Flow, 20));
 }
+{
+    var copied = new CopiedChannel();
+    Check("nothing is copied from the start", !copied.Find("Connector", out _) && !copied.Find(null, out _));
+    copied.Remember("Connector", 1);
+    Check("a copy of a blue connector is blue, every time", copied.Find("Connector", out int one) && one == 1 && copied.Find("Connector", out int two) && two == 1);
+    Check("another building does not take the channel", !copied.Find("Output", out _));
+    copied.Remember("Connector", Network.Sort);
+    Check("sorting is copied too", copied.Find("Connector", out int sort) && sort == Network.Sort);
+    copied.Forget();
+    Check("one picked in the menu is no copy", !copied.Find("Connector", out _));
+}
 Console.WriteLine(failed == 0 ? "All tests passed" : failed + " failed");
 return failed;
 

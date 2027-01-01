@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 (2027-01-01)
+
+- Building a copy of an input, output or connector keeps its channel, both with the game's copy button and with the mod Blueprints Expanded.
+
 ## 0.3.0 (2026-12-31)
 
 - Find Small Pipe, a button on a pipe that is held back: moves the camera to the smaller pipes on the line, one place after the other.

@@ -112,6 +112,24 @@ namespace MultiPipe
         private int GermsBefore(float size) => (int)Math.Round(Content.Germs * Math.Min(1.0, (double)size / Capacity));
     }
 
+    /// <summary>The channel of the building that is being copied, until something else is picked to build.</summary>
+    public sealed class CopiedChannel
+    {
+        private string building;
+        private int channel;
+
+        public void Remember(string building, int channel) { this.building = building; this.channel = channel; }
+
+        public void Forget() => building = null;
+
+        /// <summary>Only for the same kind of building.</summary>
+        public bool Find(string building, out int channel)
+        {
+            channel = this.channel;
+            return building != null && building == this.building;
+        }
+    }
+
     public sealed class Node
     {
         public readonly int Cell;

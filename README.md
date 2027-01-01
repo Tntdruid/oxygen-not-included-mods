@@ -28,6 +28,8 @@ Each mod has its own folder with source, tests, graphics, README and changelog. 
 
 Each mod has its own version and release, tagged `<Mod>-v<version>`.
 
+`python tools/steam_text.py <Mod>` writes the change notes and the "What's new" section for the Steam Workshop from the changelog of the mod; `python tools/test_steam_text.py` tests it.
+
 ## License
 
 [MIT](LICENSE). Not affiliated with Klei Entertainment.

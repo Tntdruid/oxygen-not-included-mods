@@ -349,7 +349,14 @@ namespace MultiPipe
         private void OnCopySettings(object data)
         {
             var source = (data as GameObject)?.GetComponent<ChannelChoice>();
-            if (source != null && (canSort || source.Channel != Network.Sort)) Channel = source.Channel;
+            if (source != null) TakeChannel(source.Channel);
+        }
+
+        /// <summary>The channel of another port, unless this one does not have it.</summary>
+        internal void TakeChannel(int channel)
+        {
+            if (channel < Network.Sort || channel >= Network.Channels || channel == Network.Sort && !canSort) return;
+            Channel = channel;
         }
 
         private static Tag TagOf(int channel) => new Tag("MultiPipeChannel" + channel);
@@ -479,8 +486,15 @@ namespace MultiPipe
         private void OnBuilt(object data)
         {
             var plan = (data as Component)?.GetComponent<MultiPipePortPlan>();
-            if (plan != null) Channel = plan.Channel;
+            if (plan == null) return;
+            Channel = plan.Channel;
+            built = GameClock.Instance.GetTime();
         }
+
+        private float built = float.NegativeInfinity;
+
+        /// <summary>Built from a plan within the last second, so the channel comes from there.</summary>
+        internal bool JustBuilt => GameClock.Instance.GetTime() - built < 1f;
 
         protected override void OnSpawn()
         {

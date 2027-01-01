@@ -12,7 +12,7 @@ One pipe with four separate channels (red, blue, green, yellow), each with its o
 - **Output**: moves it from a channel to an ordinary pipe in the same cell.
 - **Connector**: built on the pipe input or output of a building, on top of a Multi-Pipe. Joins the building directly to a channel, with no ordinary pipe. It finds out by itself which way to move the contents. It delivers as much as the Multi-Pipe can move, so one is enough for a Huge one; taking from a building goes at the speed of an ordinary pipe. The cell must be free of ordinary pipes.
 
-Pick the channel by selecting the input, output or connector, also while it is still a blueprint. It stays closed until a channel is picked. Copy Settings works between inputs and outputs, and between connectors, also as blueprints.
+Pick the channel by selecting the input, output or connector, also while it is still a blueprint. It stays closed until a channel is picked. Copy Settings works between inputs and outputs, and between connectors, also as blueprints. Building a copy keeps the channel, also with the mod Blueprints Expanded.
 
 **Sort** is for mixed contents, like a building that sends both oxygen and hydrogen out of one output. An input or connector on Sort gives each kind its own channel: one that already holds it, or else a free one. It keeps the channel when it runs empty. Point at it to see which colour each kind got; pick Sort again to start over.
 
