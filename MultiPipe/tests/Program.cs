@@ -32,6 +32,23 @@ float Total(Network net, int length, int element) => Enumerable.Range(0, length)
 }
 {
     var net = Line(3);
+    var into = new Port(0, 0, true) { Pipe = new Fluid(Water, 10000, 300) };
+    var slow = new Port(1, 0, true);
+    var ports = new List<IPort> { into, slow, new Port(2, 0, false) };
+    for (int i = 0; i < 100; i++) { if (i % 2 == 0) slow.Pipe = new Fluid(Water, 2, 300); into.Pipe = new Fluid(Water, 4, 300); net.Step(ports); }
+    net.GetPool(0, 0).Traffic(0, out float comes, out float goes);
+    Check("the text tells what comes in and goes out per second", Math.Abs(comes - 5) < 0.2f && Math.Abs(goes - 5) < 0.2f);
+    Check("and what one port does", Math.Abs(net.Find(0).Mean(0) - 4) < 0.1f && net.Find(2).Mean(0) < -4.8f);
+    net.Add(new Node(3, 10, null));
+    net.GetPool(0, 0).Traffic(0, out float still, out _);
+    Check("also right after a pipe has been added", Near(still, comes));
+    into.Pipe = slow.Pipe = Fluid.Empty;
+    for (int i = 0; i < 100; i++) net.Step(ports);
+    net.GetPool(0, 0).Traffic(0, out comes, out goes);
+    Check("and nothing when it stands still", comes == 0 && goes == 0);
+}
+{
+    var net = Line(3);
     var ins = new[] { new Port(0, 0, true) { Pipe = new Fluid(Water, 100, 300) }, new Port(1, 0, true) { Pipe = new Fluid(Water, 100, 300) } };
     var outs = new[] { new Port(2, 0, false), new Port(1, 0, false) };
     var ports = ins.Concat<IPort>(outs).ToList();

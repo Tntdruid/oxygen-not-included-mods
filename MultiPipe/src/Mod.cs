@@ -28,7 +28,12 @@ namespace MultiPipe
         public const string SortNoChannel = "No free channel for {0}";
         public const string SortWrongWay = "Sorting only works where a building delivers: pick a channel";
         public const string PickChannel = "Closed: pick a channel";
-        public const string Flow = "Flow: {0} per channel";
+        public const string WholeLine = "In the whole line:";
+        public const string Holds = "{0} of {1}";
+        public const string Traffic = "In: {0}, out: {1}";
+        public const string PutsIn = "Puts in here: {0}";
+        public const string TakesOut = "Takes out here: {0}";
+        public const string Flow = "Can move {0} per channel";
         public const string LimitedFlow = "Held back by smaller pipes: {0}";
         public const string ShowSmaller = "Find Small Pipe";
         public const string ShowSmallerTooltip = "Smaller pipes on this line hold back its flow. Moves the camera to the nearest place with one, and to the next each time.\n\nPlaces: {0}";

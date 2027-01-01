@@ -88,6 +88,17 @@ namespace MultiPipe
         /// <summary>Per second: the smallest pipe decides.</summary>
         public float Flow { get; internal set; }
 
+        /// <summary>What all ports together put in and take out per second, over some ten seconds.</summary>
+        public void Traffic(int channel, out float into, out float from)
+        {
+            into = from = 0f;
+            foreach (Node node in Members)
+            {
+                float mean = node.Mean(channel);
+                if (mean > 0f) into += mean; else from -= mean;
+            }
+        }
+
         /// <summary>One pipe's part of the content, by its size; the parts always add up to the whole.</summary>
         public Fluid Share(Node node)
         {
@@ -140,6 +151,11 @@ namespace MultiPipe
         /// <summary>What ports put in (or take out, negative) here per second, smoothed.</summary>
         internal readonly float[] Rates = new float[Network.Channels];
         internal readonly float[] Moved = new float[Network.Channels];
+        /// <summary>The same as the rates over some ten seconds, for the text.</summary>
+        internal readonly float[] Means = new float[Network.Channels];
+
+        /// <summary>What the port here puts in per second, or takes out when negative.</summary>
+        public float Mean(int channel) => Means[channel];
         internal readonly sbyte[] Levels = new sbyte[Network.Channels * 4];
 
         /// <summary>The flow to a neighbour, by its place in the list of neighbours: 0 still, 1 to 3 away from here, negative towards here.</summary>
@@ -495,6 +511,8 @@ namespace MultiPipe
                 float rate = node.Rates[c] * 0.7f + node.Moved[c] * 0.3f;
                 if (Math.Abs(rate) < least) rate = 0f;
                 node.Rates[c] = rate;
+                float mean = node.Means[c] * 0.9f + node.Moved[c] * 0.1f;
+                node.Means[c] = Math.Abs(mean) < pool.Flow * 0.001f ? 0f : mean;
                 node.Moved[c] = 0f;
                 total += rate;
                 if (Math.Abs(rate) > most) { most = Math.Abs(rate); source = node; }

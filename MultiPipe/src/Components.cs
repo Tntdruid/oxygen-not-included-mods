@@ -74,6 +74,24 @@ namespace MultiPipe
             return text;
         }
 
+        /// <summary>What a whole channel holds and what runs through it, on short lines.</summary>
+        public static string Describe(Pool pool, int channel)
+        {
+            if (pool == null) return ModStrings.Empty;
+            pool.Traffic(channel, out float into, out float from);
+            Fluid fluid = pool.Content;
+            if (fluid.IsEmpty && into <= 0f && from <= 0f) return ModStrings.Empty;
+            string text = (fluid.IsEmpty ? ModStrings.Empty : ElementLoader.FindElementByHash((SimHashes)fluid.Element).name + " "
+                    + string.Format(ModStrings.Holds, GameUtil.GetFormattedMass(fluid.Mass), GameUtil.GetFormattedMass(pool.Capacity)))
+                + "\n    " + string.Format(ModStrings.Traffic, PerSecond(into), PerSecond(from));
+            if (fluid.IsEmpty) return text;
+            text += "\n    " + GameUtil.GetFormattedTemperature(fluid.Temperature);
+            if (fluid.Germs > 0) text += ", " + GameUtil.GetFormattedDisease(fluid.Disease, fluid.Germs);
+            return text;
+        }
+
+        public static string PerSecond(float mass) => GameUtil.GetFormattedMass(mass, GameUtil.TimeSlice.PerSecond);
+
         public static string ChannelName(int channel) =>
             "<color=#" + ColorUtility.ToHtmlStringRGB(ModStrings.ChannelColors[channel]) + ">"
             + ModStrings.ChannelNames[channel] + "</color>";
@@ -279,13 +297,13 @@ namespace MultiPipe
 
         private string Describe()
         {
-            string text = "";
+            string text = ModStrings.WholeLine + "\n";
             float flow = size;
             for (int c = 0; c < Network.Channels; c++)
             {
                 Pool pool = world.Net.GetPool(Grid.PosToCell(this), c);
                 if (pool != null) flow = Mathf.Min(flow, pool.Flow);
-                text += PipeWorld.ChannelName(c) + ": " + PipeWorld.Describe(pool == null ? Fluid.Empty : pool.Content) + "\n";
+                text += PipeWorld.ChannelName(c) + ": " + PipeWorld.Describe(pool, c) + "\n";
             }
             text += string.Format(ModStrings.Flow, GameUtil.GetFormattedMass(flow, GameUtil.TimeSlice.PerSecond));
             if (flow >= size) return text;
@@ -538,7 +556,8 @@ namespace MultiPipe
             }
             if (IsInput && !pool.Content.CanMix(Peek()))
                 return name + string.Format(ModStrings.Blocked, PipeWorld.Describe(pool.Content)) + "\n" + ModStrings.TrySort;
-            return name + PipeWorld.Describe(pool.Content) + (IsInput && pool.IsFull ? "\n" + ModStrings.Full : "");
+            return name + PipeWorld.Describe(pool, channel) + "\n" + string.Format(IsInput ? ModStrings.PutsIn : ModStrings.TakesOut,
+                PipeWorld.PerSecond(Mathf.Abs(world.Net.Find(cell).Mean(channel)))) + (IsInput && pool.IsFull ? "\n" + ModStrings.Full : "");
         }
 
         private string DescribeSorting()
