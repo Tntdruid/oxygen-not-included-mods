@@ -453,6 +453,12 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     stock = new Dictionary<int, float> { [Ore] = 1000 };
     Check("a missing raw material is named and nothing is started", Plan(stock, Steel, 10, out int lacking, refinery, kiln) == CraftState.Missing
         && lacking == Coal && refinery.Total == 0);
+    Check("an ingredient that could be made from several things, all missing, is named itself",
+        Plan(new() { [Iron] = 100 }, Steel, 10, out lacking, new Crafter(steel), new Crafter(carbon, Recipe("wood", new[] { (Plant, 20f) }, new[] { (Carbon, 10f) }))) == CraftState.Missing && lacking == Carbon);
+    Dictionary<int, float> Gaps(float inside, float drives, float terminals) =>
+        Planner.FromTerminals(steel, k => k == Carbon ? inside : 7, k => k == Carbon ? drives : 0, k => k == Carbon ? terminals : 0);
+    Check("what the drives lack for a batch comes from the terminals", Gaps(0, 1, 100) is { Count: 1 } gaps && gaps[Carbon] == 2);
+    Check("but nothing when the drives have enough, or when it would not do", Gaps(1, 2, 100).Count == 0 && Gaps(0, 1, 1).Count == 0);
     Check("an item without a recipe says so", Plan(stock, Ore, 2000, out _, refinery) == CraftState.NoRecipe);
 
     var a = new Crafter(iron); var b = new Crafter(iron);

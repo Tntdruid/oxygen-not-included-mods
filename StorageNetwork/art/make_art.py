@@ -560,18 +560,17 @@ def suits(p, on):
     p.circle(62, -54, 8, GREEN if on else LAMP_OFF, INK, 4)
     for x, y in ((-74, -368), (74, -369)): p.rivet(x, y)
 
-def hungsuit(p):
+def hungsuit(p, cloth='#e8ecec', legs='#d9dfe0', trim='#c65f3f'):
     """Hangs from its middle top, 0 0 is the centre of the suit."""
     p.path('M0 -92 L0 -70', 'none', INK, 12); p.path('M0 -92 L0 -70', 'none', BRASS, 5)
-    p.rect(-38, -18, 14, 56, '#c65f3f', INK, 5, 5); p.rect(24, -18, 14, 56, '#c65f3f', INK, 5, 5)
-    p.rect(-21, 30, 18, 46, '#d9dfe0', INK, 5, 5); p.rect(3, 30, 18, 46, '#d9dfe0', INK, 5, 5)
-    p.poly([(-28, -24), (28, -24), (24, 40), (-24, 40)], '#e8ecec'); p.rect(-23, 18, 46, 9, '#c65f3f', INK, 4)
-    p.circle(0, -46, 27, '#e8ecec', INK, 6); p.rect(-18, -56, 36, 20, CYAN, INK, 4, 9)
+    p.rect(-38, -18, 14, 56, trim, INK, 5, 5); p.rect(24, -18, 14, 56, trim, INK, 5, 5)
+    p.rect(-21, 30, 18, 46, legs, INK, 5, 5); p.rect(3, 30, 18, 46, legs, INK, 5, 5)
+    p.poly([(-28, -24), (28, -24), (24, 40), (-24, 40)], cloth); p.rect(-23, 18, 46, 9, trim, INK, 4)
+    p.circle(0, -46, 27, cloth, INK, 6); p.rect(-18, -56, 36, 20, CYAN, INK, 4, 9)
 
 
 # --- suit dock, 2 x 4: the suit hangs behind glass, with gauges for oxygen and fuel below ---
-def suitdock(p, on):
-    body, shade, light = '#7a6a9c', '#564a73', '#b9add3'
+def suitdock(p, on, body='#7a6a9c', shade='#564a73', light='#b9add3'):
     p.rect(-170, -26, 70, 24, DARK); p.rect(100, -26, 70, 24, DARK)
     p.poly([(-182, -300), (-160, -322), (160, -323), (183, -300), (181, -36), (158, -16), (-158, -15), (-181, -36)], body)
     p.tone('M-177 -298 L-157 -317 L157 -318 L178 -298 L150 -288 L-150 -287 Z', light, .9); p.tone('M-177 -62 L177 -63 L177 -38 L156 -20 L-156 -19 L-177 -38 Z', shade, .9)
@@ -587,13 +586,28 @@ def suitdock(p, on):
     p.circle(140, -50, 9, CYAN if on else LAMP_OFF, INK, 5)
     for x, y in ((-162, -292), (163, -293), (-162, -90), (163, -91)): p.rivet(x, y)
 
+def suitdock_small(p, on):
+    """1 x 3, with one gauge."""
+    body, shade, light = '#5f86a8', '#456582', '#a3c3dc'
+    p.rect(-72, -24, 36, 22, DARK); p.rect(36, -24, 36, 22, DARK)
+    p.poly([(-87, -192), (-71, -208), (71, -209), (88, -192), (87, -32), (71, -15), (-71, -14), (-87, -32)], body)
+    p.tone('M-83 -190 L-69 -204 L69 -205 L83 -190 L67 -182 L-67 -181 Z', light, .9); p.tone('M-83 -44 L83 -45 L83 -34 L69 -19 L-69 -18 L-83 -34 Z', shade, .9)
+    p.rect(-78, -556, 156, 356, BRASS, INK, 6, 40); p.rect(-66, -544, 132, 332, '#2b3a40', INK, 5, 30)
+    if on: p.tone('M-58 -510 Q-54 -538 -28 -539 L28 -539 Q54 -538 58 -510 L58 -228 L-58 -228 Z', '#3d6a74', .55)
+    p.rect(-62, -234, 124, 18, '#8b9499', INK, 5, 4)
+    p.poly([(-64, -552), (-50, -582), (50, -583), (65, -552)], body); p.tone('M-58 -557 L-47 -577 L47 -578 L54 -566 Z', light, .8)
+    p.circle(0, -566, 8, GREEN if on else LAMP_OFF, INK, 4)
+    p.circle(0, -112, 74, BRASS, INK, 7); p.circle(0, -112, 58, DARK, INK, 5)
+    for x, y in ((-74, -186), (74, -187), (-74, -38), (74, -39)): p.rivet(x, y)
+
 def dial(p, level, fuel):
-    """Ten lamps around a drop (fuel) or a bubble (oxygen)."""
-    colour = ORANGE if fuel else CYAN
+    """Ten lamps around a bubble (oxygen), a drop (1, fuel) or a bolt (2, battery)."""
+    colour = (CYAN, ORANGE, '#ffe066')[fuel]
     for i in range(10):
         a = math.radians(130 + i * 31); p.circle(round(43 * math.cos(a), 1), round(43 * math.sin(a), 1), 7, colour if i < level else '#3b454a', INK, 3)
     lit = colour if level else '#5b676c'
-    if fuel: p.path('M0 -25 C14 -6 20 2 20 10 A20 20 0 0 1 -20 10 C-20 2 -14 -6 0 -25 Z', lit, INK, 5)
+    if fuel == 2: p.poly([(6, -28), (-17, 5), (-3, 5), (-7, 28), (17, -6), (3, -6)], lit, INK, 4)
+    elif fuel: p.path('M0 -25 C14 -6 20 2 20 10 A20 20 0 0 1 -20 10 C-20 2 -14 -6 0 -25 Z', lit, INK, 5)
     else: p.circle(-4, 4, 17, lit, INK, 5); p.circle(15, -16, 8, lit, INK, 4)
 
 def bubbles(p, n):
@@ -793,19 +807,26 @@ def build_all():
     k.anim('on', [('suit', 0, 0, -222), ('body', 1, 0, -200)])
     k.anim('working_loop', *([('suit', 0, round(9 * math.sin(i / 36 * 2 * math.pi), 1), -222), ('body', 1, 0, -200)] for i in range(36))); made.append(k)
 
-    gauges = [('meter_target', 0, -82, -176), ('meter_target_2', 0, 82, -176)]
-    hung = ('suit', 0, 0, -500)
-    k = whole('storagenetwork_suitdock', 400, 800, (art(suitdock, 0), art(suitdock, 1)), lambda on: gauges,
-              lambda b: group(art(hungsuit)(b), 0, -100, 1.9) + group(art(dial, 7, 0)(b), -82, 224) + group(art(dial, 7, 1)(b), 82, 224))
-    k.symbol('suit', 220, 390, group(art(hungsuit)(), 0, 0, 1.9))
-    k.symbol('bubbles', 250, 350, art(bubbles, None)(), *(art(bubbles, n)() for n in range(12)))
-    for name, fuel in (('meter_target', 0), ('meter_target_2', 1)):
-        k.symbol(name, 110, 110, art(dial, 0, fuel)()); k.symbol(name.replace('target', 'level'), 110, 110, *(art(dial, i, fuel)() for i in range(11)))
-    for name in ('no_suit_pre', 'no_suit', 'no_suit_pst', 'awaiting_suit', 'on'): k.anim(name, [*gauges, ('bubbles', 0, 0, -510), ('body', 1, 0, -400)])
-    for name in ('charging_pre', 'charging_pst', 'has_suit'): k.anim(name, [*gauges, ('bubbles', 0, 0, -510), hung, ('body', 1, 0, -400)])
-    for name in ('no_o2_loop', 'not_charging_loop'): k.anim(name, [*gauges, ('bubbles', 0, 0, -510), hung, ('body', 0, 0, -400)])
-    k.anim('charging_loop', *([*gauges, ('bubbles', 1 + i // 3, 0, -510), hung, ('body', 1, 0, -400)] for i in range(36)))
-    k.anim('meter', *([('meter_level', i, 0, 0)] for i in range(11))); k.anim('meter_fuel', *([('meter_level_2', i, 0, 0)] for i in range(11))); made.append(k)
+    atmo = ('#e9dfc4', '#d6caa9', '#4d8fc0'); lead = ('#8f9a8a', '#7d8878', '#d1a83c')
+    for name, w, h, draw, colours, suit, size, hang, air, dials in (
+            ('suitdock', 400, 800, suitdock, (), (), 1.9, -500, -510, ((0, -82, -176), (1, 82, -176))),
+            ('suitdock_lead', 400, 800, suitdock, ('#75845c', '#566343', '#b4c396'), lead, 1.9, -500, -510, ((0, -82, -176), (2, 82, -176))),
+            ('suitdock_atmo', 200, 600, suitdock_small, (), atmo, 1.35, -385, -385, ((0, 0, -112),))):
+        gauges = [('meter_target' + '_2' * i, 0, x, y) for i, (_, x, y) in enumerate(dials)]
+        hung, still, bubble = ('suit', 0, 0, hang), ('bubbles', 0, 0, air), size / 1.9 if w > 200 else .58
+        k = whole('storagenetwork_' + name, w, h, (art(draw, 0, *colours), art(draw, 1, *colours)), lambda on, gauges=gauges: gauges,
+                  lambda b, h=h, suit=suit, size=size, hang=hang, dials=dials: group(art(hungsuit, *suit)(b), 0, hang + h / 2, size)
+                  + ''.join(group(art(dial, 7, fuel)(b), x, y + h / 2) for fuel, x, y in dials))
+        k.symbol('suit', round(220 * size / 1.9), round(390 * size / 1.9), group(art(hungsuit, *suit)(), 0, 0, size))
+        k.symbol('bubbles', round(250 * bubble), round(350 * bubble), *(group(art(bubbles, n)(), 0, 0, bubble) for n in (None, *range(12))))
+        for i, (fuel, _, _) in enumerate(dials):
+            k.symbol('meter_target' + '_2' * i, 110, 110, art(dial, 0, fuel)()); k.symbol('meter_level' + '_2' * i, 110, 110, *(art(dial, n, fuel)() for n in range(11)))
+            k.anim(('meter', 'meter_fuel')[i], *([('meter_level' + '_2' * i, n, 0, 0)] for n in range(11)))
+        on, off = ('body', 1, 0, -h / 2), ('body', 0, 0, -h / 2)
+        for a in ('no_suit_pre', 'no_suit', 'no_suit_pst', 'awaiting_suit', 'on'): k.anim(a, [*gauges, still, on])
+        for a in ('charging_pre', 'charging_pst', 'has_suit'): k.anim(a, [*gauges, still, hung, on])
+        for a in ('no_o2_loop', 'not_charging_loop'): k.anim(a, [*gauges, still, hung, off])
+        k.anim('charging_loop', *([*gauges, ('bubbles', 1 + i // 3, 0, air), hung, on] for i in range(36))); made.append(k)
 
     k = whole('storagenetwork_charger', 200, 400, (art(charger, 0), art(charger, 1)), lambda on: [], lambda b: group(art(waves, 2)(b), 0, -90))
     k.symbol('waves', 200, 200, *(art(waves, n)() for n in range(12)))
@@ -943,7 +964,9 @@ def preview(made, target):
     for i, (a, f) in enumerate((('working_loop', 9), ('working_loop', 27), ('on', 0), ('off', 0), ('ui', 0), ('place', 0))): show('suits', a, 200 + i * 330, 6660, f)
     out.append('<rect y="6680" width="2200" height="900" fill="#6d8078"/>')
     for i, a in enumerate(('charging_loop', 'no_suit', 'not_charging_loop', 'ui', 'place')): show('suitdock', a, 240 + i * 430, 7540)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="3790" viewBox="0 0 2200 7580">{"".join(out)}</svg>', 1100, 3790, target)
+    out.append('<rect y="7580" width="2200" height="1600" fill="#6d8078"/>')
+    for i, a in enumerate(('charging_loop', 'no_suit', 'not_charging_loop', 'ui', 'place')): show('suitdock_lead', a, 240 + i * 430, 8440); show('suitdock_atmo', a, 240 + i * 430, 9120)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="4590" viewBox="0 0 2200 9180">{"".join(out)}</svg>', 1100, 4590, target)
 
 
 if __name__ == '__main__':

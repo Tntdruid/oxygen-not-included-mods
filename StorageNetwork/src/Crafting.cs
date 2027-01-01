@@ -57,6 +57,26 @@ namespace StorageNetwork
         public int Queued(Craft craft) => machine.GetRecipeQueueCount((ComplexRecipe)craft.Source);
         public float Holds(int kind) => machine.inStorage.GetMassAvailable(names[kind]) + machine.buildStorage.GetMassAvailable(names[kind]);
         public float Waiting(int kind) => waiting.TryGetValue(kind, out float mass) ? mass : 0f;
+        /// <summary>Terminals keep their goods for duplicants, and may have all there is of an ingredient. An endless queue gets nothing from them.</summary>
+        public void FromTerminals(List<StorageTerminal> terminals, System.Func<int, float> drives)
+        {
+            if (!Ready) return;
+            foreach (Craft craft in Crafts)
+            {
+                if (craft.Reserved || Queued(craft) <= 0) continue;
+                foreach (KeyValuePair<int, float> gap in Planner.FromTerminals(craft, Holds, drives, kind => Kept(terminals, names[kind])))
+                {
+                    float missing = gap.Value;
+                    foreach (StorageTerminal terminal in terminals)
+                        foreach (GameObject item in terminal.Storage.items.ToList())
+                            if (missing > Network.Epsilon && item != null && item.PrefabID() == names[gap.Key] && item.TryGetComponent(out Pickupable piece))
+                                missing -= Goods.Move(piece, machine.inStorage, missing, missing);
+                }
+            }
+        }
+
+        public static float Kept(List<StorageTerminal> terminals, Tag tag) => terminals.Sum(terminal => terminal.Storage.GetMassAvailable(tag));
+
         public void Order(Craft craft, int batches) => machine.SetRecipeQueueCount((ComplexRecipe)craft.Source, Queued(craft) + batches);
     }
 
@@ -136,7 +156,9 @@ namespace StorageNetwork
             Group group = Group;
             var names = new Dictionary<int, Tag>();
             List<ICrafter> machines = Workshops(group, names);
-            var planner = new Planner(machines, kind => names.TryGetValue(kind, out Tag tag) ? group.Drives.Sum(d => ((Drive)d).Storage.GetMassAvailable(tag)) : 0f);
+            List<StorageTerminal> terminals = group.Ports.OfType<StorageTerminal>().ToList();
+            float InDrives(int kind) => names.TryGetValue(kind, out Tag tag) ? group.Drives.Sum(d => ((Drive)d).Storage.GetMassAvailable(tag)) : 0f;
+            var planner = new Planner(machines, kind => InDrives(kind) + (names.TryGetValue(kind, out Tag tag) ? Workshop.Kept(terminals, tag) : 0f));
             var lines = new List<string>();
             foreach (Tag tag in Accepted.OrderBy(t => t.ProperNameStripLink()))
             {
@@ -148,6 +170,8 @@ namespace StorageNetwork
                     : string.Format(ModStrings.CraftLacks, names[lacking].ProperName())));
             }
             involved = planner.Involved(Accepted.Select(t => t.GetHash()));
+            if (terminals.Count > 0)
+                foreach (ICrafter machine in machines) ((Workshop)machine).FromTerminals(terminals, InDrives);
             const int most = 10;
             report = string.Format(ModStrings.CraftMachines, machines.Count);
             if (machines.Count == 0) report += "\n" + ModStrings.CraftHelp;

@@ -214,7 +214,8 @@ namespace StorageNetwork
             return CraftState.Making;
         }
 
-        /// <summary>The first ingredient there is not enough of for one batch and no way to make, or 0.</summary>
+        /// <summary>The first ingredient there is not enough of for one batch and no way to make, or 0. With several ways to make it that lack
+        /// different things, it is named itself: any one of those would be a guess.</summary>
         private int Blocked(Craft craft, HashSet<int> path)
         {
             foreach (KeyValuePair<int, float> need in craft.Needs)
@@ -223,17 +224,37 @@ namespace StorageNetwork
                 if (Free(need.Key) + Coming(need.Key) + Epsilon >= need.Value) continue;
                 if (path.Contains(need.Key) || path.Count > 8 || ++steps > 2000) return need.Key;
                 path.Add(need.Key);
-                int blocked = need.Key;
+                int blocked = 0;
+                bool tried = false;
                 foreach ((ICrafter _, Craft maker) in Makers(need.Key))
                 {
                     int deeper = Blocked(maker, path);
                     if (deeper == 0) { blocked = 0; break; }
-                    blocked = deeper;
+                    blocked = tried && blocked != deeper ? need.Key : deeper;
+                    tried = true;
                 }
+                if (!tried && blocked == 0 && !Makers(need.Key).Any()) blocked = need.Key;
                 path.Remove(need.Key);
                 if (blocked != 0) return blocked;
             }
             return 0;
+        }
+
+        /// <summary>
+        /// What one batch has to get from the terminals, because the drives do not have enough. Nothing when they cannot fill
+        /// the gap either, so that they are not emptied in vain.
+        /// </summary>
+        public static Dictionary<int, float> FromTerminals(Craft craft, Func<int, float> holds, Func<int, float> drives, Func<int, float> terminals)
+        {
+            var gaps = new Dictionary<int, float>();
+            foreach (KeyValuePair<int, float> need in craft.Needs)
+            {
+                float gap = need.Value - holds(need.Key) - drives(need.Key);
+                if (gap <= Epsilon) continue;
+                if (terminals(need.Key) + Epsilon < gap) return new Dictionary<int, float>();
+                gaps[need.Key] = gap;
+            }
+            return gaps;
         }
 
         /// <summary>Every recipe that can take part in making these items, directly or as an ingredient.</summary>

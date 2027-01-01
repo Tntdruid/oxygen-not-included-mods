@@ -994,7 +994,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Item Sweeper, Network Liquid Sweeper or Network Air Purifier that works, 120 W per Network Suit Dock that charges a suit, up to 240 W per Network Cooler, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Item Sweeper, Network Liquid Sweeper or Network Air Purifier that works, 120 W per network suit dock that charges a suit, up to 240 W per Network Cooler, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -1149,10 +1149,17 @@ namespace StorageNetwork
                 "Squeezes oil until it gives up and becomes furniture.",
                 "Turns Petroleum, or another liquid that the Polymer Press can use, into Plastic, as fast as a Polymer Press but without pipes. Takes the liquid from a Storage Network, and puts the Plastic, "
                 + "Steam and Carbon Dioxide there. Queue it yourself, or let an Autocrafter keep Plastic in stock.");
-            ModStrings.AddBuilding(NetworkSuitDockConfig.ID, "Network Suit Dock",
+            const string dock = " Always takes a suit from a duplicant that comes home: if it has one already, that goes into the Disk Drives, and up to 4 wait in the dock while those are full. "
+                + "Gets a suit from the drives when it is empty, and has worn ones repaired in a Network Workshop.";
+            ModStrings.AddBuilding(NetworkSuitDockConfig.ID, "Network Jet Suit Dock",
                 "There is always room at the dock.",
-                "A Jet Suit Dock without pipes or wires, for the Jet Suit Checkpoint. Oxygen and fuel come from a Storage Network. Always takes a suit from a duplicant that comes home: if it has one already, "
-                + "that goes into the Disk Drives, and up to 4 wait in the dock while those are full. Gets a suit from the drives when it is empty, and has worn ones repaired in a Network Workshop.");
+                "A Jet Suit Dock without pipes or wires, for the Jet Suit Checkpoint. Oxygen and fuel come from a Storage Network." + dock);
+            ModStrings.AddBuilding(NetworkAtmoSuitDockConfig.ID, "Network Atmo Suit Dock",
+                "Takes your suit, and gives it back full of air.",
+                "An Atmo Suit Dock without pipes or wires, for the Atmo Suit Checkpoint. Oxygen comes from a Storage Network." + dock);
+            if (NetworkLeadSuitDockConfig.Available) ModStrings.AddBuilding(NetworkLeadSuitDockConfig.ID, "Network Lead Suit Dock",
+                "Heavy suits, light work.",
+                "A Lead Suit Dock without pipes or wires, for the Lead Suit Checkpoint. Oxygen comes from a Storage Network, and the Storage Controller charges the battery." + dock);
             ModStrings.AddBuilding(SuitReturnConfig.ID, "Suit Return",
                 "It has opinions about duplicants who leave their things on the floor.",
                 "Picks up suits from the floor up to 12 tiles away, also through walls, and puts them in suit docks there. Keeps up to 4 while the docks are taken, and leaves room for the suits that "
@@ -1200,6 +1207,8 @@ namespace StorageNetwork
             });
             techs.Get("SolidManagement").unlockedItemIDs.Add(SuitReturnConfig.ID);
             techs.Get("Jetpacks").unlockedItemIDs.Add(NetworkSuitDockConfig.ID);
+            techs.Get("Suits").unlockedItemIDs.Add(NetworkAtmoSuitDockConfig.ID);
+            if (NetworkLeadSuitDockConfig.Available) techs.Get("RadiationProtection").unlockedItemIDs.Add(NetworkLeadSuitDockConfig.ID);
             if (WirelessChargerConfig.Available) techs.Get("SolidManagement").unlockedItemIDs.Add(WirelessChargerConfig.ID);
             techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,
                 LargeLiquidDriveConfig.ID, HugeLiquidDriveConfig.ID, LargeGasDriveConfig.ID, HugeGasDriveConfig.ID });

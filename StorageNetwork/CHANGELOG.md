@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0 (2027-01-01)
+
+- New: Network Atmo Suit Dock and Network Lead Suit Dock. They work like the one for Jet Suits, beside the checkpoint for their suit. The Storage Controller charges the battery of a Lead Suit.
+- The Network Suit Dock is now called Network Jet Suit Dock. Docks already built stay as they are.
+- Fixed: the Autocrafter did not use ingredients that only lay in Storage Terminals, which could keep all there was of a rare one such as Lime. What the drives lack for a batch now comes from the terminals.
+- Fixed: when an ingredient can be made from several things and all of them are missing, the Autocrafter named one of them at random, such as "Steel: lacks Slogo Molt". Now it names the ingredient: "Steel: lacks Lime".
+
 ## 0.16.0 (2027-01-01)
 
 - New: Network Suit Dock, a Jet Suit Dock without pipes or wires that works with the game's Jet Suit Checkpoint, also next to ordinary docks. Oxygen and fuel come from the network. It always has room for a suit that comes home: the one it holds goes into the Disk Drives, or waits in the dock with up to 3 others while those are full. An empty one gets a suit from there, and worn suits are repaired in a Network Workshop.

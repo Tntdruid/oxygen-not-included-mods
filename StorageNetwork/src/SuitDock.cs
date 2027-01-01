@@ -7,7 +7,7 @@ using UnityEngine;
 namespace StorageNetwork
 {
     /// <summary>
-    /// A Jet Suit Dock on the network, for the game's own Jet Suit Checkpoint. Oxygen, fuel and suits come from the drives. When a
+    /// A suit dock on the network, for the game's own checkpoint of the same kind. Oxygen, jet pack fuel, battery charge and suits come from the drives. When a
     /// duplicant comes home and it has a suit already, that one goes into the drives, or waits here when those are full, so no suit
     /// ends on the floor.
     /// </summary>
@@ -19,6 +19,8 @@ namespace StorageNetwork
         private const float Buffer = 40f;
         /// <summary>Kilograms per second, as in the game.</summary>
         private const float FuelSpeed = 10f;
+        /// <summary>Seconds to charge the battery of a Lead Suit, as in the game.</summary>
+        private const float BatteryTime = 60f;
         /// <summary>Seconds to look for a suit that fell apart on coming home.</summary>
         private const float SearchTime = 10f;
 
@@ -29,11 +31,12 @@ namespace StorageNetwork
         private static readonly Operational.Flag Connected = new Operational.Flag("storage_network_suit_dock", Operational.Flag.Type.Requirement);
         private static readonly AccessTools.FieldRef<SuitLocker, MeterController> OxygenMeter = AccessTools.FieldRefAccess<SuitLocker, MeterController>("meter");
 
-        /// <summary>By network: when it was looked up, and whether the drives have room for a suit. Counting what is in them is slow.</summary>
-        private static readonly Dictionary<int, KeyValuePair<float, bool>> Rooms = new Dictionary<int, KeyValuePair<float, bool>>();
+        /// <summary>By network and kind of suit: when it was looked up, and whether the drives have room for a suit. Counting what is in them is slow.</summary>
+        private static readonly Dictionary<(int, int), KeyValuePair<float, bool>> Rooms = new Dictionary<(int, int), KeyValuePair<float, bool>>();
 
         private SuitLocker locker;
-        private MeterController fuelMeter;
+        /// <summary>The fuel of a Jet Suit or the battery of a Lead Suit.</summary>
+        private MeterController secondMeter;
         [SerializeField] public Storage spares;
         private RepairDesk desk;
         private bool charging, room;
@@ -45,6 +48,7 @@ namespace StorageNetwork
         protected override bool NeedsBuilding => false;
         public float Watts => charging ? ChargeWatts : 0f;
         private Tag Kind => locker.OutfitTags[0];
+        private bool Burns => Kind == GameTags.JetSuit;
 
         /// <summary>It takes a suit also when it has one.</summary>
         public bool Swaps => SuitPlan.Takes(Online, room, Spares().Count, MostSpares);
@@ -59,7 +63,7 @@ namespace StorageNetwork
 
         protected override void OnSpawn()
         {
-            fuelMeter = new MeterController(GetComponent<KBatchedAnimController>(), "meter_target_2", "meter_fuel", Meter.Offset.Infront, Grid.SceneLayer.NoLayer, "meter_target_2");
+            if (Kind != GameTags.AtmoSuit) secondMeter = new MeterController(GetComponent<KBatchedAnimController>(), "meter_target_2", "meter_fuel", Meter.Offset.Infront, Grid.SceneLayer.NoLayer, "meter_target_2");
             base.OnSpawn();
         }
 
@@ -90,7 +94,9 @@ namespace StorageNetwork
         private void Charge(float dt)
         {
             charging = Online && HasSuit && !locker.IsSuitFullyCharged();
-            if (!charging || !locker.GetStoredOutfit().TryGetComponent(out JetSuitTank tank)) return;
+            if (!charging) return;
+            if (locker.GetStoredOutfit().TryGetComponent(out LeadSuitTank battery)) battery.batteryCharge = Mathf.Min(1f, battery.batteryCharge + dt / BatteryTime);
+            if (!locker.GetStoredOutfit().TryGetComponent(out JetSuitTank tank)) return;
             float fuel = Mathf.Min(dt * FuelSpeed, JetSuitTank.FUEL_CAPACITY - tank.amount, Storage.GetMassAvailable(GameTags.CombustibleLiquid));
             if (fuel <= 0f) return;
             Storage.ConsumeAndGetDisease(GameTags.CombustibleLiquid, fuel, out float taken, out _, out _, out SimHashes kind);
@@ -102,15 +108,19 @@ namespace StorageNetwork
         {
             KPrefabID suit = locker.GetStoredOutfit();
             OxygenMeter(locker)?.SetPositionPercent(suit == null ? 0f : suit.GetComponent<SuitTank>().PercentFull());
-            fuelMeter?.SetPositionPercent(suit != null && suit.TryGetComponent(out JetSuitTank tank) ? tank.PercentFull() : 0f);
+            float second = 0f;
+            if (suit != null && suit.TryGetComponent(out JetSuitTank tank)) second = tank.PercentFull();
+            else if (suit != null && suit.TryGetComponent(out LeadSuitTank battery)) second = battery.PercentFull();
+            secondMeter?.SetPositionPercent(second);
         }
 
         private bool HasRoom()
         {
             float now = GameClock.Instance.GetTime();
-            if (Rooms.TryGetValue(Group.Id, out KeyValuePair<float, bool> known) && now >= known.Key && now - known.Key < 1f) return known.Value;
+            (int, int) key = (Group.Id, Kind.GetHash());
+            if (Rooms.TryGetValue(key, out KeyValuePair<float, bool> known) && now >= known.Key && now - known.Key < 1f) return known.Value;
             bool found = Takers().Any();
-            Rooms[Group.Id] = new KeyValuePair<float, bool>(now, found);
+            Rooms[key] = new KeyValuePair<float, bool>(now, found);
             return found;
         }
 
@@ -194,7 +204,7 @@ namespace StorageNetwork
             if (!HasSuit && Spares().Count == 0) wishes.Add(Machine.Want(Storage, Kind, null));
             if (Storage.GetMassAvailable(Oxygen) <= Buffer / 2f) Machine.CollectNeed(Storage, Oxygen, Buffer, wishes);
             float fuel = Storage.GetMassAvailable(GameTags.CombustibleLiquid);
-            if (fuel <= Buffer / 2f && SuitPlan.Most(Fuels(), out Tag best)) Machine.CollectExactly(Storage, best, Buffer - fuel, wishes);
+            if (Burns && fuel <= Buffer / 2f && SuitPlan.Most(Fuels(), out Tag best)) Machine.CollectExactly(Storage, best, Buffer - fuel, wishes);
             return wishes;
         }
 
@@ -282,14 +292,32 @@ namespace StorageNetwork
         public static void Postfix(List<SuitLocker> suit_lockers) => SuitPlan.ToEnd(suit_lockers, locker => locker.TryGetComponent(out NetworkSuitDock dock) && dock.HasSuit);
     }
 
-    [HarmonyPatch(typeof(JetSuitMarkerConfig), nameof(JetSuitMarkerConfig.ConfigureBuildingTemplate))]
-    public static class CheckpointKnowsDockPatch
+    /// <summary>Each checkpoint takes the dock for its own kind of suit.</summary>
+    public static class Checkpoint
     {
-        public static void Postfix(GameObject go)
+        public static void Knows(GameObject go, string dock)
         {
             var marker = go.GetComponent<SuitMarker>();
-            marker.LockerTags = marker.LockerTags.Append(new Tag(NetworkSuitDockConfig.ID)).ToArray();
+            marker.LockerTags = marker.LockerTags.Append(new Tag(dock)).ToArray();
         }
+    }
+
+    [HarmonyPatch(typeof(JetSuitMarkerConfig), nameof(JetSuitMarkerConfig.ConfigureBuildingTemplate))]
+    public static class JetCheckpointPatch
+    {
+        public static void Postfix(GameObject go) => Checkpoint.Knows(go, NetworkSuitDockConfig.ID);
+    }
+
+    [HarmonyPatch(typeof(SuitMarkerConfig), nameof(SuitMarkerConfig.ConfigureBuildingTemplate))]
+    public static class AtmoCheckpointPatch
+    {
+        public static void Postfix(GameObject go) => Checkpoint.Knows(go, NetworkAtmoSuitDockConfig.ID);
+    }
+
+    [HarmonyPatch(typeof(LeadSuitMarkerConfig), nameof(LeadSuitMarkerConfig.ConfigureBuildingTemplate))]
+    public static class LeadCheckpointPatch
+    {
+        public static void Postfix(GameObject go) => Checkpoint.Knows(go, NetworkLeadSuitDockConfig.ID);
     }
 
     /// <summary>There is nothing to request: the network does that.</summary>
@@ -299,28 +327,28 @@ namespace StorageNetwork
         public static void Postfix(GameObject target, ref bool __result) => __result &= target.GetComponent<NetworkSuitDock>() == null;
     }
 
-    public class NetworkSuitDockConfig : IBuildingConfig
+    public abstract class SuitDockConfig : IBuildingConfig
     {
-        public const string ID = "StorageNetworkSuitDock";
+        protected abstract Tag Suit { get; }
 
-        public override BuildingDef CreateBuildingDef()
+        protected static BuildingDef Create(string id, int width, int height, string anim, float steel, float plastic)
         {
-            BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, 2, 4, "storagenetwork_suitdock_kanim", 30, 60f,
-                new[] { 200f, 50f }, new[] { "Steel", "Plastic" }, 1600f, BuildLocationRule.OnFloor,
+            BuildingDef def = BuildingTemplates.CreateBuildingDef(id, width, height, anim, 30, 60f,
+                new[] { steel, plastic }, new[] { "Steel", "Plastic" }, 1600f, BuildLocationRule.OnFloor,
                 BUILDINGS.DECOR.BONUS.TIER1, NOISE_POLLUTION.NONE);
             def.Floodable = false;
             def.Overheatable = false;
             def.ViewMode = OverlayModes.SolidConveyor.ID;
             def.AudioCategory = "Metal";
-            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SolidConveyorIDs, ID);
-            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SuitIDs, ID);
+            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SolidConveyorIDs, id);
+            GeneratedBuildings.RegisterWithOverlay(OverlayScreen.SuitIDs, id);
             return def;
         }
 
         public override void ConfigureBuildingTemplate(GameObject go, Tag prefab_tag)
         {
             Prioritizable.AddRef(go);
-            go.AddOrGet<SuitLocker>().OutfitTags = new[] { GameTags.JetSuit };
+            go.AddOrGet<SuitLocker>().OutfitTags = new[] { Suit };
             Storage storage = go.AddOrGet<Storage>();
             storage.capacityKg = 900f;
             storage.showInUI = true;
@@ -339,5 +367,40 @@ namespace StorageNetwork
         }
 
         public override void DoPostConfigureComplete(GameObject go) => SymbolOverrideControllerUtil.AddToPrefab(go);
+    }
+
+    /// <summary>For Jet Suits. It was the first, and saves know it by this ID.</summary>
+    public class NetworkSuitDockConfig : SuitDockConfig
+    {
+        public const string ID = "StorageNetworkSuitDock";
+
+        protected override Tag Suit => GameTags.JetSuit;
+        public override BuildingDef CreateBuildingDef() => Create(ID, 2, 4, "storagenetwork_suitdock_kanim", 200f, 50f);
+    }
+
+    public class NetworkAtmoSuitDockConfig : SuitDockConfig
+    {
+        public const string ID = "StorageNetworkAtmoSuitDock";
+
+        protected override Tag Suit => GameTags.AtmoSuit;
+        public override BuildingDef CreateBuildingDef() => Create(ID, 1, 3, "storagenetwork_suitdock_atmo_kanim", 100f, 25f);
+    }
+
+    public class NetworkLeadSuitDockConfig : SuitDockConfig
+    {
+        public const string ID = "StorageNetworkLeadSuitDock";
+
+        /// <summary>Lead Suits come with Spaced Out!</summary>
+        public static bool Available => DlcManager.IsExpansion1Active();
+        public override string[] GetRequiredDlcIds() => DlcManager.EXPANSION1;
+
+        protected override Tag Suit => GameTags.LeadSuit;
+
+        public override BuildingDef CreateBuildingDef()
+        {
+            BuildingDef def = Create(ID, 2, 4, "storagenetwork_suitdock_lead_kanim", 200f, 50f);
+            def.Deprecated = !Sim.IsRadiationEnabled();
+            return def;
+        }
     }
 }
