@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2 (2027-01-01)
+
+- Fixed: the Network Generator made only 667 W from Petroleum when a mod with a smaller generator for the same fuel was on, such as Ronivans Legacy. It now makes 2 kW again, and the same goes for other fuels.
+
 ## 0.12.1 (2027-01-01)
 
 - The window of the Network Monitor and the titles of sliders now only use parts of Unity that the game uses itself. Others can be missing in the game of some players, which then gives the error "Method not found".

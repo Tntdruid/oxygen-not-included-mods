@@ -227,6 +227,16 @@ namespace StorageNetwork
         /// <summary>Power goes too fast to count in cycles, so it is the charge (0 to 1) that gives the warning.</summary>
         public static bool PowerLow(bool before, float charge) => charge < (before ? 0.3f : 0.2f);
 
+        /// <summary>
+        /// Whether to burn a fuel like this generator rather than that one: the one that gets the most out of a kilogram, or of two
+        /// that get the same, the stronger. Within 1 % is the same, as their numbers are rounded.
+        /// </summary>
+        public static bool BetterGenerator(float watts, float rate, float otherWatts, float otherRate)
+        {
+            float yield = watts / rate, other = otherWatts / otherRate;
+            return Math.Abs(yield - other) <= 0.01f * Math.Max(yield, other) ? watts > otherWatts : yield > other;
+        }
+
         /// <summary>Whether a generator runs: from when the batteries are below its limit until they are nearly full, so it does not flicker.</summary>
         public static bool Charging(bool before, float charge, float start) => charge <= Epsilon || charge < (before ? Math.Max(start, 0.95f) : Math.Min(start, 0.95f));
 

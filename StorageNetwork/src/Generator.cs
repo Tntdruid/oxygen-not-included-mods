@@ -16,7 +16,7 @@ namespace StorageNetwork
         public EnergyGenerator.OutputItem[] Waste;
 
         private static Dictionary<Tag, Fuel> all;
-        /// <summary>By item. Where two generators burn the same, the one that gets the most out of it counts.</summary>
+        /// <summary>By item. Where two generators burn the same, the one that gets the most out of it counts, see <see cref="Network.BetterGenerator"/>.</summary>
         public static Dictionary<Tag, Fuel> All => all ?? (all = Find());
 
         /// <summary>The categories of the filter list that have any fuel.</summary>
@@ -41,7 +41,7 @@ namespace StorageNetwork
                 IEnumerable<Tag> items = ElementLoader.elements.Where(element => !element.disabled && (element.tag == wanted || element.HasTag(wanted))).Select(element => element.tag)
                     .Concat(Assets.GetPrefabsWithTag(wanted).Where(prefab => prefab.TryGetComponent(out Pickupable _)).Select(prefab => prefab.PrefabID()));
                 foreach (Tag item in items.Distinct())
-                    if (Assets.TryGetPrefab(item) != null && (!fuels.TryGetValue(item, out Fuel other) || fuel.Watts / fuel.Rate > other.Watts / other.Rate)) fuels[item] = fuel;
+                    if (Assets.TryGetPrefab(item) != null && (!fuels.TryGetValue(item, out Fuel other) || Network.BetterGenerator(fuel.Watts, fuel.Rate, other.Watts, other.Rate))) fuels[item] = fuel;
             }
             return fuels;
         }

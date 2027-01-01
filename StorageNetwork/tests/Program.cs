@@ -69,6 +69,9 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("germs never come from nothing", Network.Germs(0, 50, 200) == 0 && Network.Germs(5, 0, 0) == 5 && Network.Germs(1000000000, 1, 2) == 500000000);
 }
 {
+    Check("a small generator with the same yield does not replace the strong one", !Network.BetterGenerator(666.6667f, 2f / 3f, 2000, 2) && Network.BetterGenerator(2000, 2, 666.6667f, 2f / 3f)
+        && !Network.BetterGenerator(266.7f, 0.03f, 800, 0.09f));
+    Check("a generator with a better yield does", Network.BetterGenerator(1000, 0.5f, 2000, 2) && !Network.BetterGenerator(2000, 2, 1000, 0.5f));
     Check("a generator starts when the batteries are low, and goes on until they are nearly full", !Network.Charging(false, 0.6f, 0.5f) && Network.Charging(false, 0.4f, 0.5f)
         && Network.Charging(true, 0.9f, 0.5f) && !Network.Charging(true, 0.96f, 0.5f));
     Check("at 0 % it still saves empty batteries, and at 100 % it can rest", Network.Charging(false, 0, 0) && !Network.Charging(false, 0.1f, 0) && !Network.Charging(false, 1, 1) && Network.Charging(false, 0.9f, 1));
