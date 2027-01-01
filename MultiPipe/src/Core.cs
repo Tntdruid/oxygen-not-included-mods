@@ -72,6 +72,8 @@ namespace MultiPipe
         /// <summary>A neighbouring pipe holds another liquid in this channel.</summary>
         public bool HasBorder;
         internal float InBudget, OutBudget;
+        /// <summary>The pipes with an input or output on this channel.</summary>
+        internal readonly List<Node> Ins = new List<Node>(), Outs = new List<Node>();
 
         /// <summary>The pipes as a tree, each after the one it hangs on. Made when flow is first shown.</summary>
         internal List<Node> Tree;
@@ -380,6 +382,7 @@ namespace MultiPipe
         {
             Rebuild();
             if (ports.Count > 0) MoveAll(ports);
+            FindEnds(ports);
             UpdateFlow();
         }
 
@@ -489,6 +492,45 @@ namespace MultiPipe
         private readonly HashSet<Pool> seen = new HashSet<Pool>();
         private float[] sums = new float[0], flows = new float[0];
 
+        /// <summary>Where each channel comes in and goes out, also while nothing moves there.</summary>
+        private void FindEnds(IList<IPort> ports)
+        {
+            foreach (Node node in nodes.Values)
+                foreach (Pool pool in node.Pools)
+                    if (pool != null) { pool.Ins.Clear(); pool.Outs.Clear(); }
+            foreach (IPort port in ports)
+            {
+                Node node = Find(port.Cell);
+                if (node == null) continue;
+                for (int c = 0; c < Channels; c++)
+                    if (node.Pools[c] != null && (port.Channel == c || port.Channel == Sort && port.Sorted[c] != 0))
+                        (port.IsInput ? node.Pools[c].Ins : node.Pools[c].Outs).Add(node);
+            }
+        }
+
+        /// <summary>
+        /// What is taken from store is shown as coming from the inputs, and what is stored as going to the outputs.
+        /// Spread over all pipes, a branch that is not in use would be shown running backwards.
+        /// </summary>
+        private void Balance(Pool pool, int c, float total)
+        {
+            int count = pool.Members.Count;
+            float sign = total < 0f ? 1f : -1f, missing = Math.Abs(total), moving = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                sums[i] = pool.Tree[i].Rates[c];
+                moving += Math.Max(0f, sums[i] * sign);
+            }
+            List<Node> ends = total < 0f ? pool.Ins : pool.Outs;
+            for (int i = 0; i < count; i++)
+            {
+                Node node = pool.Tree[i];
+                if (moving > 0f) sums[i] += sign * missing * Math.Max(0f, node.Rates[c] * sign) / moving;
+                else if (ends.Count == 0) sums[i] += sign * missing * node.Size / pool.Capacity;
+                else foreach (Node end in ends) if (end == node) sums[i] += sign * missing / ends.Count;
+            }
+        }
+
         /// <summary>
         /// Finds which way each channel runs, only to show it. A tree has one path between two pipes, so what enters
         /// on one side of a joint is what leaves on the other.
@@ -530,8 +572,7 @@ namespace MultiPipe
             {
                 // Keep the tree while its root is in use, so the picture does not jump.
                 if (pool.Tree == null || pool.Tree[0].Rates[c] == 0f) Grow(pool, source, c);
-                // What stays in the channel is spread over all pipes.
-                for (int i = 0; i < count; i++) sums[i] = pool.Tree[i].Rates[c] - total * pool.Tree[i].Size / pool.Capacity;
+                Balance(pool, c, total);
                 for (int i = count - 1; i > 0; i--)
                 {
                     int parent = pool.Parents[i], arm = pool.ParentArms[i];
@@ -549,7 +590,7 @@ namespace MultiPipe
                     ref sbyte shown = ref order[i].Levels[c * 4 + arm];
                     float flow = flows[i * 4 + arm] / pool.Flow;
                     // Keep the level near a limit, so it does not flicker.
-                    if (shown >= LevelOf(flow - 0.05f) && shown <= LevelOf(flow + 0.05f) && (shown == 0) == (LevelOf(flow) == 0)) continue;
+                    if (shown >= LevelOf(flow - 0.05f) && shown <= LevelOf(flow + 0.05f) && Math.Sign(shown) == Math.Sign(LevelOf(flow))) continue;
                     shown = (sbyte)LevelOf(flow);
                     changed = true;
                 }

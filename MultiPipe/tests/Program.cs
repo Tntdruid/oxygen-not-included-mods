@@ -282,6 +282,43 @@ float Total(Network net, int length, int element) => Enumerable.Range(0, length)
     Check("larger pipes in their place end it", Found(0) == "" && Near(net.GetPool(0, 0).Flow, 20));
 }
 {
+    // A T: in from below (cell 3), out on the left (100) and at the top (300). Arms: left, right, above, below.
+    string Backwards(Func<int, float> brought, Func<int, bool> left, Func<int, bool> top)
+    {
+        int[] Around(int cell) => cell switch
+        {
+            0 => new[] { 102, -1, 200, 1 },
+            >= 1 and <= 3 => new[] { -1, -1, cell - 1, cell == 3 ? -1 : cell + 1 },
+            >= 100 and <= 102 => new[] { cell == 100 ? -1 : cell - 1, cell == 102 ? 0 : cell + 1, -1, -1 },
+            _ => new[] { -1, -1, cell == 202 ? -1 : cell + 1, cell == 200 ? 0 : cell - 1 }
+        };
+        var net = new Network(Around);
+        foreach (int cell in new[] { 0, 1, 2, 3, 100, 101, 102, 200, 201, 202 }) net.Add(new Node(cell, 10, null));
+        var input = new Port(3, 0, true); var a = new Port(100, 0, false); var b = new Port(202, 0, false);
+        string wrong = "";
+        for (int i = 0; i < 120; i++)
+        {
+            if (brought(i) > 0) input.Give(new Fluid(Water, brought(i), 300));
+            a.Room = left(i) ? 4 : 0; b.Room = top(i) ? 4 : 0;
+            net.Step(new List<IPort> { input, a, b });
+            if (net.Find(2).Level(0, 2) < 0) wrong += " stem" + i;
+            if (net.Find(101).Level(0, 0) < 0) wrong += " left" + i;
+            if (net.Find(201).Level(0, 2) < 0) wrong += " top" + i;
+        }
+        return wrong;
+    }
+    void Forward(string name, Func<int, float> brought, Func<int, bool> left, Func<int, bool> top)
+    {
+        string wrong = Backwards(brought, left, top);
+        Check("a T never runs backwards: " + name + (wrong == "" ? "" : " (" + wrong.Trim().Split(' ').Length + " times)"), wrong == "");
+    }
+    Forward("both take", i => 8, i => true, i => true);
+    Forward("one is satisfied", i => i < 20 ? 10 : 2, i => true, i => i < 20);
+    Forward("they take turns", i => 3, i => i / 15 % 2 == 0, i => i / 15 % 2 == 1);
+    Forward("the supply stops and comes back", i => i / 20 % 2 == 0 ? 10 : 0, i => true, i => i % 30 < 10);
+    Forward("everything comes in pulses", i => i % 4 == 0 ? 10 : 0, i => i % 3 == 0, i => i % 7 == 0);
+}
+{
     var copied = new CopiedChannel();
     Check("nothing is copied from the start", !copied.Find("Connector", out _) && !copied.Find(null, out _));
     copied.Remember("Connector", 1);

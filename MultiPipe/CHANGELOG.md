@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4 (2027-01-01)
+
+- Fixed: the drops ran backwards in a branch of the pipe when the supply paused and another branch was in use. Only the picture was wrong, not the flow itself.
+
 ## 0.3.3 (2027-01-01)
 
 - The text on a pipe tells that the amounts are for the whole line, how much there is room for, and what comes in and goes out per second.
