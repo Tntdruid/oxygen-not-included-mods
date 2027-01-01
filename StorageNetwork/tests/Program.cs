@@ -58,6 +58,63 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("deliveries go on until there is nearly no room", Network.Welcomes(true, 1000) && !Network.Welcomes(true, 100));
 }
 {
+    // A terminal that takes deliveries counted every drive again for each of some hundred items: a stutter of 190 ms every 4 s.
+    var open = new Drive(5000); var picky = new Drive(3000); picky.Chosen.Add(Iron); var gas = new Drive(900) { Form = Form.Gas };
+    var rooms = new Rooms(new List<IDrive> { open, picky, gas });
+    bool right = true;
+    for (int i = 0; i < 300; i++) right &= rooms.For(Form.Solid, Coal) == 5000 && rooms.For(Form.Solid, Iron) == 8000 && rooms.For(Form.Gas, Coal) == 900;
+    Check("the room for an item is that of the drives that take it", right);
+    Check("each drive is counted once, however many items there are", open.Counted == 1 && picky.Counted == 1 && gas.Counted == 1);
+}
+{
+    // All ports were served in the same frame once a second, which took 20 ms and more in a large colony.
+    Network Busy(out List<Importer> ports, out Drive drive, out Controller power)
+    {
+        var net = Line(12);
+        power = new Controller(0); drive = new Drive(100000, 1);
+        net.Add(power); net.Add(drive);
+        ports = new List<Importer>();
+        for (int i = 2; i < 12; i++) { var port = new Importer(i) { Priority = i }; port.Pile[Coal] = 1000; ports.Add(port); net.Add(port); }
+        return net;
+    }
+    Network whole = Busy(out _, out Drive one, out _), parts = Busy(out List<Importer> ports, out Drive other, out Controller power);
+    int most = 0;
+    for (int second = 0; second < 5; second++)
+    {
+        whole.Step();
+        parts.Begin();
+        for (int tick = 1; tick <= 20; tick++)
+        {
+            double before = other.Total;
+            parts.Advance(tick / 20f);
+            most = Math.Max(most, (int)Math.Round((other.Total - before) / 50));
+        }
+    }
+    Check("spread over the second the same is moved", Near(one.Total, 2500) && Near(other.Total, 2500) && ports.All(p => Near(p.Pile[Coal], 750)));
+    Check("no single tick has to do it all", most == 1);
+    parts.Begin(); parts.Advance(0.5f);
+    Check("the highest priority still goes first", Near(ports[9].Pile[Coal], 700) && Near(ports[0].Pile[Coal], 750));
+    parts.Remove(ports[0]); parts.Remove(ports[1]);
+    parts.Advance(1f);
+    Check("a port that is taken down in the middle is left alone", Near(ports[0].Pile[Coal], 750) && Near(ports[2].Pile[Coal], 700));
+    parts.Begin(); parts.Advance(0.5f); power.Powered = false; parts.Advance(1f);
+    Check("when the power fails in the middle the rest stops", Near(ports[9].Pile[Coal], 650) && Near(ports[2].Pile[Coal], 700) && ports[2].State == PortState.Offline);
+    power.Powered = true; parts.Begin(); parts.Begin();
+    Check("what was not done in time is done before the next second", Near(ports[2].Pile[Coal], 650));
+    parts.Remove(other); parts.Advance(1f);
+    Check("without the drive nothing is lost", Near(ports[2].Pile[Coal], 650) && ports[2].State == PortState.NoDrive);
+}
+{
+    // A full network with an importer that has many kinds waiting.
+    var net = Line(4);
+    var full = new Drive(100, 1); full.Pile[Coal] = 100; var near = new Drive(130, 2); near.Pile[Iron] = 100;
+    var from = new Importer(3); for (int kind = 10; kind < 210; kind++) from.Pile[kind] = 1;
+    foreach (IDevice d in new IDevice[] { new Controller(0), full, near, from }) net.Add(d);
+    net.Step();
+    Check("a drive is never filled beyond its size when many kinds come at once", Near(near.Total, 130) && Near(full.Total, 100) && Near(from.Pile.Values.Sum(), 170));
+    Check("a full drive is not counted again for each kind", full.Counted < 5 && near.Counted < 50);
+}
+{
     string wrapped = Network.Wrap("Takes the chosen gases out of the air in reach\nOffline: no powered controller", 38);
     Check("a long status line is broken between words", wrapped == "Takes the chosen gases out of the air\nin reach\nOffline: no powered controller");
     Check("a broken line keeps its indent", Network.Wrap("    Pepper Bread: lacks Grain", 20) == "    Pepper Bread:\n    lacks Grain");
@@ -575,7 +632,8 @@ class Drive : IDrive
     public Form Form { get; set; }
     public int[] Cells { get; }
     public float Total => Pile.Values.Sum();
-    public float Free => capacity - Total;
+    public int Counted;
+    public float Free { get { Counted++; return capacity - Total; } }
     public bool Has(int kind) => Pile.TryGetValue(kind, out float m) && m > 0;
     /// <summary>Empty takes everything.</summary>
     public readonly HashSet<int> Chosen = new();

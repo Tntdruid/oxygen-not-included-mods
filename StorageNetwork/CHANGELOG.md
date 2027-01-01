@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.2 (2027-01-01)
+
+- Fixed: the game stuttered every few seconds when a Storage Terminal takes deliveries. It counted everything in the drives again for each kind of item there is, which took about 0.2 s in a large colony.
+- Moving goods takes less time in networks with many drives and items, and the work is spread over the second. It was all done in one frame, which was a small stutter every second in a large colony. As much is moved as before.
+
 ## 0.15.1 (2027-01-01)
 
 - Fixed: the Liquid and Gas Exporter, and the direct ones, fill the pipe also when several kinds are chosen. The kinds shared one small buffer, so three gases gave 667 g/s and not 1 kg/s, and a gas there was little of slowed down the others.

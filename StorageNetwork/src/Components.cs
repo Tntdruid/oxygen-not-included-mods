@@ -109,6 +109,8 @@ namespace StorageNetwork
         protected override void OnPrefabInit()
         {
             base.OnPrefabInit();
+            // The buildings of one kind take turns over the second, and do not all work in the same frame.
+            simRenderLoadBalance = true;
             Subscribe((int)GameHashes.NewConstruction, OnBuilt);
         }
 
@@ -443,8 +445,8 @@ namespace StorageNetwork
             if (emptying) return 0;
             HashSet<Tag> chosen = Chosen;
             if (chosen == null || chosen.Count == 0) return 1;
-            foreach (Tag tag in chosen) if (tag.GetHash() == kind) return 2;
-            return 0;
+            // Tags are equal when their hashes are.
+            return chosen.Contains(new Tag(kind)) ? 2 : 0;
         }
 
         public virtual bool Collects => false;
@@ -569,8 +571,7 @@ namespace StorageNetwork
         {
             int wants = base.Wants(kind);
             if (wants == 0 || !collects) return wants;
-            foreach (Tag tag in GetComponent<TreeFilterable>().AcceptedTags) if (tag.GetHash() == kind) return 2;
-            return wants;
+            return GetComponent<TreeFilterable>().AcceptedTags.Contains(new Tag(kind)) ? 2 : wants;
         }
 
         private FilteredStorage deliveries;
@@ -679,8 +680,7 @@ namespace StorageNetwork
         {
             if (target == null || Emptying || takeOnly) return 0;
             if (filter == null) return Network.Suits(heldKinds, kind) ? 1 : 0;
-            foreach (Tag tag in filter.AcceptedTags) if (tag.GetHash() == kind) return 1;
-            return 0;
+            return filter.AcceptedTags.Contains(new Tag(kind)) ? 1 : 0;
         }
 
         /// <summary>A refrigerator or locker keeps what is chosen in its own filter, or food would end up where it rots.</summary>

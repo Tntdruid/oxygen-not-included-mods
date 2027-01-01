@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace StorageNetwork
 {
-    /// <summary>The network of the loaded game. Runs once per second, together with the game's conveyor rails.</summary>
+    /// <summary>The network of the loaded game. Each second begins together with the game's conveyor rails.</summary>
     public static class StorageWorld
     {
         private static SolidConduitFlow flow;
@@ -21,8 +21,32 @@ namespace StorageNetwork
             {
                 Grid.CellLeft(cell), Grid.CellRight(cell), Grid.CellAbove(cell), Grid.CellBelow(cell)
             });
-            flow.AddConduitUpdater(dt => net.Step());
+            var clock = new Clock(net);
+            flow.AddConduitUpdater(dt => clock.Begin());
+            SimAndRenderScheduler.instance.simEveryTick.Add(clock);
             return Net = net;
+        }
+
+        /// <summary>Spreads the work of a second over its ticks. Done before the next second begins, whatever the speed of the game.</summary>
+        private sealed class Clock : ISimEveryTick
+        {
+            private const float Done = 0.9f;
+            private readonly Network net;
+            private float passed;
+
+            public Clock(Network net) { this.net = net; }
+
+            public void Begin()
+            {
+                passed = 0f;
+                net.Begin();
+            }
+
+            public void SimEveryTick(float dt)
+            {
+                passed += dt;
+                net.Advance(passed / Done);
+            }
         }
     }
 

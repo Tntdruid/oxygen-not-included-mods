@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using TUNING;
 using UnityEngine;
 
@@ -54,11 +53,9 @@ namespace StorageNetwork
             var tags = new HashSet<Tag>();
             foreach (Tag category in Items.WithFluids)
                 if (!LeftAlone.Contains(category) && DiscoveredResources.Instance.TryGetDiscoveredResourcesFromTag(category, out HashSet<Tag> found)) tags.UnionWith(found);
-            tags.RemoveWhere(tag =>
-            {
-                int kind = tag.GetHash();
-                return !Network.Welcomes(wanted.Contains(tag), group.DrivesFor(Machine.FormOf(tag)).Where(drive => drive.Wants(kind) > 0).Sum(drive => drive.Free));
-            });
+            // There are hundreds of tags, so the drives must not be counted again for each.
+            var rooms = new Rooms(group.Drives);
+            tags.RemoveWhere(tag => !Network.Welcomes(wanted.Contains(tag), rooms.For(Machine.FormOf(tag), tag.GetHash())));
             return tags;
         }
     }

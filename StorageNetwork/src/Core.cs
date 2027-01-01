@@ -120,6 +120,34 @@ namespace StorageNetwork
     public interface IImporter : IPort { List<IOffer> Offers(); }
     public interface IExporter : IPort { List<IWish> Wishes(); }
 
+    /// <summary>
+    /// The room in some drives, for when it is needed many times over. A drive counts everything in it to answer, so each is asked
+    /// only once, and again after something was put in.
+    /// </summary>
+    public sealed class Rooms
+    {
+        private readonly List<IDrive> drives;
+        private readonly Dictionary<IDrive, float> free = new Dictionary<IDrive, float>();
+
+        public Rooms(List<IDrive> drives) { this.drives = drives; }
+
+        public float Of(IDrive drive)
+        {
+            if (!free.TryGetValue(drive, out float room)) free[drive] = room = drive.Free;
+            return room;
+        }
+
+        public void Changed(IDrive drive) => free.Remove(drive);
+
+        /// <summary>In all drives that take this kind.</summary>
+        public float For(Form form, int kind)
+        {
+            float room = 0f;
+            foreach (IDrive drive in drives) if (drive.Form == form && drive.Wants(kind) > 0) room += Of(drive);
+            return room;
+        }
+    }
+
     /// <summary>Everything joined by the same cables.</summary>
     public sealed class Group
     {
@@ -346,54 +374,90 @@ namespace StorageNetwork
             }
         }
 
-        /// <summary>Moves one second of goods.</summary>
+        private enum Job { Gather, Tidy, Serve }
+
+        /// <summary>What is left to do of this second, and how much there was.</summary>
+        private readonly Queue<KeyValuePair<Job, IDevice>> jobs = new Queue<KeyValuePair<Job, IDevice>>();
+        private int planned;
+
+        /// <summary>Moves one second of goods at once.</summary>
         public void Step()
         {
+            Begin();
+            Advance(1f);
+        }
+
+        /// <summary>Plans the next second, after the rest of the last one. <see cref="Advance"/> does the work, bit by bit.</summary>
+        public void Begin()
+        {
+            Advance(1f);
             Rebuild();
             turn = turn == int.MaxValue ? 0 : turn + 1;
             foreach (IDevice device in devices)
                 if (device is IPort port && !groupOf.ContainsKey(device)) port.State = PortState.NoCable;
             foreach (Group group in groups)
             {
-                bool online = group.Online;
-                if (online) Gather(group.Drives);
-                if (online)
-                    foreach (IDrive drive in group.Drives)
-                    {
-                        List<IOffer> misplaced = drive.Misplaced();
-                        if (misplaced.Count > 0) Distribute(group.Drives, misplaced);
-                    }
+                foreach (IDrive drive in group.Drives) Plan(Job.Gather, drive);
+                foreach (IDrive drive in group.Drives) Plan(Job.Tidy, drive);
                 int count = group.Ports.Count;
                 if (count == 0) continue;
                 // Among equal priorities a new port goes first each second, so they share scarce goods and space.
                 int first = turn % count;
-                foreach (IPort port in group.Ports.Skip(first).Concat(group.Ports.Take(first)).OrderByDescending(p => p.Priority).ToList())
-                {
-                    if (!online) port.State = PortState.Offline;
-                    else if (group.DrivesFor(port.Form).Count == 0) port.State = PortState.NoDrive;
-                    else
-                    {
-                        // A terminal is both: it hands back what is no longer chosen, then takes what it needs.
-                        PortState given = port is IImporter importer ? Import(group.Drives, importer) : PortState.Idle;
-                        PortState taken = port is IExporter exporter ? Export(group.Drives, exporter) : PortState.Idle;
-                        port.State = given == PortState.Working || taken == PortState.Idle ? given : taken;
-                    }
-                }
+                foreach (IPort port in group.Ports.Skip(first).Concat(group.Ports.Take(first)).OrderByDescending(p => p.Priority)) Plan(Job.Serve, port);
             }
+            planned = jobs.Count;
+        }
+
+        private void Plan(Job job, IDevice device) => jobs.Enqueue(new KeyValuePair<Job, IDevice>(job, device));
+
+        /// <summary>Does what belongs to this part (0 to 1) of the second. All of it at once would be a stutter in a large network.</summary>
+        public void Advance(float part)
+        {
+            int left = part >= 1f ? 0 : (int)(planned * (1f - Math.Max(0f, part)));
+            while (jobs.Count > left)
+            {
+                KeyValuePair<Job, IDevice> job = jobs.Dequeue();
+                // It may be gone since the plan was made, or be on another cable.
+                Group group = Find(job.Value);
+                if (group != null) Do(job.Key, job.Value, group);
+            }
+        }
+
+        private static void Do(Job job, IDevice device, Group group)
+        {
+            bool online = group.Online;
+            if (job == Job.Serve)
+            {
+                var port = (IPort)device;
+                if (!online) port.State = PortState.Offline;
+                else if (group.DrivesFor(port.Form).Count == 0) port.State = PortState.NoDrive;
+                else
+                {
+                    // A terminal is both: it hands back what is no longer chosen, then takes what it needs.
+                    PortState given = port is IImporter importer ? Import(group.Drives, importer) : PortState.Idle;
+                    PortState taken = port is IExporter exporter ? Export(group.Drives, exporter) : PortState.Idle;
+                    port.State = given == PortState.Working || taken == PortState.Idle ? given : taken;
+                }
+                return;
+            }
+            if (!online) return;
+            var drive = (IDrive)device;
+            if (job == Job.Gather) { Gather(group.Drives, drive); return; }
+            List<IOffer> misplaced = drive.Misplaced();
+            if (misplaced.Count > 0) Distribute(group.Drives, misplaced);
         }
 
         private static bool Collects(IDrive drive, int kind) => drive.Collects && drive.Wants(kind) == 2;
 
-        /// <summary>Brings what is chosen for the gathering drives there. Another drive it is chosen for keeps its own.</summary>
-        private static void Gather(List<IDrive> all)
+        /// <summary>Brings what is chosen for the gathering drives there from this drive. Another drive it is chosen for keeps its own.</summary>
+        private static void Gather(List<IDrive> all, IDrive drive)
         {
-            List<IDrive> collectors = all.FindAll(d => d.Collects && d.Free > Epsilon);
+            List<IDrive> collectors = all.FindAll(d => d.Collects && d != drive);
             if (collectors.Count == 0) return;
-            foreach (IDrive drive in all)
-            {
-                List<IOffer> strays = drive.Stored().FindAll(offer => drive.Wants(offer.Kind) < 2 && collectors.Exists(d => d.Form == offer.Form && Collects(d, offer.Kind)));
-                if (strays.Count > 0) Distribute(all.FindAll(d => d != drive && d.Collects), strays, gather: true);
-            }
+            var rooms = new Rooms(collectors);
+            List<IOffer> strays = drive.Stored().FindAll(offer => drive.Wants(offer.Kind) < 2
+                && collectors.Exists(d => d.Form == offer.Form && Collects(d, offer.Kind) && rooms.Of(d) > Epsilon));
+            if (strays.Count > 0) Distribute(collectors, strays, gather: true);
         }
 
         private static PortState Import(List<IDrive> all, IImporter importer)
@@ -406,18 +470,21 @@ namespace StorageNetwork
         {
             float budget = MaxFlow;
             bool refused = true, deleted = false;
+            var rooms = new Rooms(all);
             foreach (IOffer offer in offers)
             {
                 // Among equal priorities the drives that already hold the item come first, so it stays in one pile.
                 List<IDrive> willing = all.FindAll(d => d.Form == offer.Form && (gather ? Collects(d, offer.Kind) : d.Wants(offer.Kind) > 0));
                 refused &= willing.Count == 0;
-                foreach (IDrive drive in willing.Where(d => d.Free > Epsilon).OrderByDescending(d => Collects(d, offer.Kind)).ThenByDescending(d => d.Priority)
+                foreach (IDrive drive in willing.Where(d => rooms.Of(d) > Epsilon).OrderByDescending(d => Collects(d, offer.Kind)).ThenByDescending(d => d.Priority)
                     .ThenByDescending(d => d.Wants(offer.Kind)).ThenByDescending(d => d.Has(offer.Kind)).ToList())
                 {
                     if (budget <= Epsilon) return PortState.Working;
-                    budget -= offer.MoveTo(drive, drive.Free, budget);
+                    float moved = offer.MoveTo(drive, rooms.Of(drive), budget);
+                    if (moved > 0f) rooms.Changed(drive);
+                    budget -= moved;
                 }
-                if (!mayDelete || budget <= Epsilon || !willing.Exists(d => d.DeletesSurplus) || willing.Exists(d => d.Free > Epsilon)) continue;
+                if (!mayDelete || budget <= Epsilon || !willing.Exists(d => d.DeletesSurplus) || willing.Exists(d => rooms.Of(d) > Epsilon)) continue;
                 float gone = offer.Delete(budget);
                 deleted |= gone > 0f;
                 budget -= gone;
