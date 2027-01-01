@@ -509,6 +509,12 @@ namespace StorageNetwork
             if (both.Count > 0) wishes.Add(new Wish(locker, Tag.Invalid, room, both, null, null));
         }
 
+        public static IOffer Piece(Pickupable item) => new Offer(item);
+
+        /// <summary>One piece that is not meant for a certain duplicant.</summary>
+        public static IWish Want(Storage target, Tag tag, System.Action delivered) =>
+            new Wish(target, tag, FetchChore.GetMassPerUnit(tag), null, new[] { GameTags.Assigned }, delivered);
+
         private sealed class Offer : IOffer
         {
             private readonly Pickupable item;

@@ -136,6 +136,25 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("and without any nobody gets any", Network.ShareCharge(new float[] { 100, 20 }, 120, 0).Sum() == 0 && Network.ShareCharge(new float[0], 120, 50).Length == 0);
 }
 {
+    var ready = new SuitDock { Kind = "Jet", Ready = true };
+    var full = new SuitDock { Kind = "Jet" };
+    var ordered = new SuitDock { Kind = "Jet", Ordered = true };
+    var expected = new SuitDock { Kind = "Jet", Ready = true, Expected = true };
+    var other = new SuitDock { Kind = "Atmo", Ready = true };
+    var jet = new[] { "Jet" };
+    Check("a suit on the floor goes to a free dock of its own kind", SuitPlan.Next(jet, 0, new[] { other, full, ready }, 4, out int suit, out int dock) && suit == 0 && dock == 2);
+    Check("a dock that has ordered one comes first", SuitPlan.Next(jet, 0, new[] { ready, ordered }, 4, out _, out dock) && dock == 1);
+    Check("with all docks full it is kept", SuitPlan.Next(jet, 0, new[] { full, other }, 4, out suit, out dock) && suit == 0 && dock == -1);
+    Check("and stays there", !SuitPlan.Next(jet, 1, new[] { full }, 4, out _, out _));
+    Check("the dock of a suit that is out is left for it", !SuitPlan.Next(jet, 1, new[] { expected }, 4, out _, out _));
+    Check("no more are kept than there is room for", !SuitPlan.Next(new[] { "Jet", "Jet", "Jet" }, 2, new[] { full }, 2, out _, out _));
+    Check("each worn suit is ordered once", SuitPlan.Orders(3, new[] { 1, 1 }, -1) == 1 && SuitPlan.Orders(2, new[] { 0, 2 }, -1) == 0);
+    Check("and not when the queue is endless, or longer already", SuitPlan.Orders(3, new[] { 0, -1 }, -1) == 0 && SuitPlan.Orders(1, new[] { 5 }, -1) == 0);
+    Check("a repair uses what terminals keep when the drives have none", SuitPlan.Find(1, 0, 90) == SuitPlan.Source.Terminals
+        && SuitPlan.Find(1, 1, 90) == SuitPlan.Source.Drives && SuitPlan.Find(1, 0, 0) == SuitPlan.Source.None);
+    Check("a kept suit without a dock does not hold up another", SuitPlan.Next(new[] { null, "Jet", "Atmo" }, 2, new[] { full, other }, 2, out suit, out dock) && suit == 2 && dock == 1);
+}
+{
     Check("an upgrade needs no duplicants when the drives have the materials", Network.ToBring(400, 0, 400) == 0 && Network.ToBring(400, 300, 100) == 0);
     Check("and otherwise they bring all that is still missing", Network.ToBring(400, 0, 399) == 400 && Network.ToBring(400, 300, 50) == 100);
     Check("and nothing when they have brought it all", Network.ToBring(400, 400, 0) == 0);

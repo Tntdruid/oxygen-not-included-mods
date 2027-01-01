@@ -9,7 +9,7 @@ namespace StorageNetwork
     /// </summary>
     public static class PortIcon
     {
-        public static bool IsOurs(BuildingDef def) => def.PrefabID.StartsWith("StorageNetwork") && def.PrefabID != CableConfig.ID;
+        public static bool IsOurs(BuildingDef def) => def.PrefabID.StartsWith("StorageNetwork") && def.PrefabID != CableConfig.ID && def.PrefabID != WirelessChargerConfig.ID;
 
         public static bool HasCable(int cell)
         {

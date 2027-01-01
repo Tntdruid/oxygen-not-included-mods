@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 (2027-01-01)
+
+- New: the Suit Return picks up jet suits and other suits that duplicants drop near their docks, and puts them in a free dock. Suits too many are kept until there is room. With a Storage Cable, worn suits are repaired in a Network Workshop and put back.
+- Fixed: the Wireless Charger no longer shows a port for a Storage Cable, which it does not use.
+
 ## 0.14.0 (2027-01-01)
 
 - New: the Wireless Charger charges the power banks inside Flydos up to 12 tiles away while they work, and gets Flydos that have run out going again. Needs the Bionic Booster Pack.

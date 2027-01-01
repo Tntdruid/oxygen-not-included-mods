@@ -149,6 +149,14 @@ namespace StorageNetwork
         public const string NothingLow = "The chosen items last more than {0} cycles";
         public const string WarnTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKMONITOR.TITLE";
         public const string WarnTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKMONITOR.TOOLTIP";
+        public const string InRepair = "Sent for repair: {0}";
+        public const string RepairLacks = "A worn suit cannot be repaired without {0}";
+        public const string WorkshopStands = "A worn suit waits for the Network Workshop, which is not running";
+        public const string NoRepair = "Repairs need a Storage Cable to a Network Workshop";
+        public const string SuitsKept = "Suits kept: {0} of {1}";
+        public const string DocksNear = "Suit docks in reach: {0}";
+        public const string NoDocks = "No suit docks in reach";
+        public const string DocksTaken = "Waits for a free dock. Those of suits in use are left for them";
         public const string ChargerHolds = "Charge: {0} of {1}";
         public const string ChargerNoPower = "No power from the wire";
         public const string Charges = "Flydos in reach: {0}, charging with {1}";
@@ -1134,6 +1142,11 @@ namespace StorageNetwork
                 "Squeezes oil until it gives up and becomes furniture.",
                 "Turns Petroleum, or another liquid that the Polymer Press can use, into Plastic, as fast as a Polymer Press but without pipes. Takes the liquid from a Storage Network, and puts the Plastic, "
                 + "Steam and Carbon Dioxide there. Queue it yourself, or let an Autocrafter keep Plastic in stock.");
+            ModStrings.AddBuilding(SuitReturnConfig.ID, "Suit Return",
+                "It has opinions about duplicants who leave their things on the floor.",
+                "Picks up suits from the floor up to 12 tiles away, also through walls, and puts them in suit docks there. Keeps up to 4 while the docks are taken, and leaves room for the suits that "
+                + "duplicants are out with. Leaves assigned suits alone. Uses power only while it moves a suit. With a Storage Cable, worn suits are repaired in a Network Workshop "
+                + "and come back, and docks that have requested a suit get one from the drives.");
             if (WirelessChargerConfig.Available) ModStrings.AddBuilding(WirelessChargerConfig.ID, "Wireless Charger",
                 "Flydos feel a tingle. They have asked us not to stop.",
                 "Charges the rechargeable Power Banks inside Flydos up to 12 tiles away, also through walls, while they work. Gets a Flydo that has run out going again with an empty Power Bank "
@@ -1174,6 +1187,7 @@ namespace StorageNetwork
                 ItemSweeperConfig.ID, LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, AirPurifierConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
+            techs.Get("SolidManagement").unlockedItemIDs.Add(SuitReturnConfig.ID);
             if (WirelessChargerConfig.Available) techs.Get("SolidManagement").unlockedItemIDs.Add(WirelessChargerConfig.ID);
             techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,
                 LargeLiquidDriveConfig.ID, HugeLiquidDriveConfig.ID, LargeGasDriveConfig.ID, HugeGasDriveConfig.ID });

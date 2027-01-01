@@ -549,6 +549,26 @@ def waves(p, n):
             p.path(f'M{a[0][0]:.1f} {a[0][1]:.1f} A{r:.1f} {r:.1f} 0 0 {1 if s > 0 else 0} {a[1][0]:.1f} {a[1][1]:.1f}', 'none', CYAN, 7)
 
 
+# --- suit return, 1 x 2: a cabinet with a suit on a hook behind glass ---
+def suits(p, on):
+    p.rect(-78, -24, 36, 22, DARK); p.rect(42, -24, 36, 22, DARK)
+    p.poly([(-86, -368), (-70, -386), (70, -387), (87, -368), (86, -32), (70, -16), (-70, -15), (-86, -32)], '#7a6a9c')
+    p.tone('M-82 -366 L-68 -382 L68 -383 L82 -366 L66 -358 L-66 -357 Z', '#b9add3', .9); p.tone('M-82 -48 L82 -49 L82 -34 L68 -20 L-68 -19 L-82 -34 Z', '#564a73', .9)
+    p.rect(-66, -350, 132, 262, BRASS, INK, 6, 16); p.rect(-54, -338, 108, 238, '#2b3a40', INK, 5, 10)
+    p.rect(-54, -334, 108, 14, '#8b9499', INK, 4, 3)
+    p.path('M34 -54 L-20 -54 M-4 -70 L-22 -54 L-4 -38', 'none', INK, 14); p.path('M34 -54 L-20 -54 M-4 -70 L-22 -54 L-4 -38', 'none', CYAN if on else LAMP_OFF, 6)
+    p.circle(62, -54, 8, GREEN if on else LAMP_OFF, INK, 4)
+    for x, y in ((-74, -368), (74, -369)): p.rivet(x, y)
+
+def hungsuit(p):
+    """Hangs from its middle top, 0 0 is the centre of the suit."""
+    p.path('M0 -92 L0 -70', 'none', INK, 12); p.path('M0 -92 L0 -70', 'none', BRASS, 5)
+    p.rect(-38, -18, 14, 56, '#c65f3f', INK, 5, 5); p.rect(24, -18, 14, 56, '#c65f3f', INK, 5, 5)
+    p.rect(-21, 30, 18, 46, '#d9dfe0', INK, 5, 5); p.rect(3, 30, 18, 46, '#d9dfe0', INK, 5, 5)
+    p.poly([(-28, -24), (28, -24), (24, 40), (-24, 40)], '#e8ecec'); p.rect(-23, 18, 46, 9, '#c65f3f', INK, 4)
+    p.circle(0, -46, 27, '#e8ecec', INK, 6); p.rect(-18, -56, 36, 20, CYAN, INK, 4, 9)
+
+
 # --- monitor, 1 x 1: a screen with a curve and bars ---
 def monitor(p, state):
     """0 is off, 1 is well and 2 is a warning."""
@@ -734,6 +754,11 @@ def build_all():
     k = whole('storagenetwork_external', 200, 200, (art(port, 2, 0), art(port, 2, 1)), lambda on: [], lambda b: '')
     k.anim('on', [('body', 1, 0, -100)]); made.append(k)
 
+    k = whole('storagenetwork_suits', 200, 400, (art(suits, 0), art(suits, 1)), lambda on: [('suit', 0, 0, -222)], lambda b: group(art(hungsuit)(b), 0, -22))
+    k.symbol('suit', 110, 210, art(hungsuit)())
+    k.anim('on', [('suit', 0, 0, -222), ('body', 1, 0, -200)])
+    k.anim('working_loop', *([('suit', 0, round(9 * math.sin(i / 36 * 2 * math.pi), 1), -222), ('body', 1, 0, -200)] for i in range(36))); made.append(k)
+
     k = whole('storagenetwork_charger', 200, 400, (art(charger, 0), art(charger, 1)), lambda on: [], lambda b: group(art(waves, 2)(b), 0, -90))
     k.symbol('waves', 200, 200, *(art(waves, n)() for n in range(12)))
     k.anim('on', [('body', 1, 0, -200)])
@@ -866,7 +891,9 @@ def preview(made, target):
     for i, (a, f) in enumerate((('working_loop', 4), ('working_loop', 18), ('off', 0), ('ui', 0), ('place', 0))): show('press', a, 240 + i * 430, 5780, f)
     out.append('<rect y="5800" width="2200" height="440" fill="#6d8078"/>')
     for i, (a, f) in enumerate((('working_loop', 4), ('working_loop', 20), ('on', 0), ('off', 0), ('ui', 0), ('place', 0))): show('charger', a, 200 + i * 330, 6220, f)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="3120" viewBox="0 0 2200 6240">{"".join(out)}</svg>', 1100, 3120, target)
+    out.append('<rect y="6240" width="2200" height="440" fill="#6d8078"/>')
+    for i, (a, f) in enumerate((('working_loop', 9), ('working_loop', 27), ('on', 0), ('off', 0), ('ui', 0), ('place', 0))): show('suits', a, 200 + i * 330, 6660, f)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="3340" viewBox="0 0 2200 6680">{"".join(out)}</svg>', 1100, 3340, target)
 
 
 if __name__ == '__main__':

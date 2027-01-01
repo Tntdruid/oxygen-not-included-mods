@@ -641,4 +641,61 @@ namespace StorageNetwork
             return (float)(pieces * unit);
         }
     }
+
+    /// <summary>A suit dock, as the Suit Return sees it.</summary>
+    public struct SuitDock
+    {
+        public string Kind;
+        /// <summary>Empty, and takes a suit from a duplicant.</summary>
+        public bool Ready;
+        /// <summary>Empty, and waits for a suit to be brought. It takes none from a duplicant coming home.</summary>
+        public bool Ordered;
+        /// <summary>A duplicant is out with the suit from here.</summary>
+        public bool Expected;
+    }
+
+    public static class SuitPlan
+    {
+        /// <summary>
+        /// The next suit to move, and to which dock, or -1 to keep it. The first <paramref name="kept"/> suits are kept already.
+        /// A dock whose suit is out stays empty, or the duplicant would drop that one on coming home.
+        /// </summary>
+        public static bool Next(IList<string> suits, int kept, IList<SuitDock> docks, int room, out int suit, out int dock)
+        {
+            for (suit = 0; suit < suits.Count; suit++)
+            {
+                string kind = suits[suit];
+                if (kind == null) continue;
+                dock = Find(docks, d => d.Kind == kind && d.Ordered);
+                if (dock < 0) dock = Find(docks, d => d.Kind == kind && d.Ready && !d.Expected);
+                if (dock >= 0) return true;
+            }
+            dock = -1;
+            suit = kept;
+            return kept < room && kept < suits.Count;
+        }
+
+        public enum Source { None, Drives, Terminals }
+
+        /// <summary>Where a repair gets its material: from the drives if they have enough, otherwise from what terminals keep for duplicants.</summary>
+        public static Source Find(float need, float inDrives, float inTerminals) =>
+            inDrives >= need ? Source.Drives : inTerminals >= need ? Source.Terminals : Source.None;
+
+        /// <summary>How many repairs to add to the queues. An endless one does them all.</summary>
+        public static int Orders(int worn, IEnumerable<int> queues, int endless)
+        {
+            foreach (int queue in queues)
+            {
+                if (queue == endless) return 0;
+                worn -= queue;
+            }
+            return Math.Max(0, worn);
+        }
+
+        private static int Find(IList<SuitDock> docks, Func<SuitDock, bool> fits)
+        {
+            for (int i = 0; i < docks.Count; i++) if (fits(docks[i])) return i;
+            return -1;
+        }
+    }
 }
