@@ -1,0 +1,7 @@
+<Project>
+  <!-- Build folders outside OneDrive, which locks files while it syncs. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>C:\Temp\UnityCalls\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>C:\Temp\UnityCalls\$(MSBuildProjectName)\bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -30,7 +31,7 @@ namespace Minimap
         private CellColors colors;
         private MapArea area;
         private int worldId = -1;
-        private bool shown, folded;
+        private bool shown, folded, drawn = true;
         private float size, nextSweep, nextDupes;
         private Vector2 screen;
 
@@ -74,7 +75,7 @@ namespace Minimap
             var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
             if (Localization.FontAsset != null) label.font = Localization.FontAsset;
             label.fontSize = 13; label.alignment = alignment; label.raycastTarget = false;
-            label.textWrappingMode = TextWrappingModes.NoWrap; label.overflowMode = TextOverflowModes.Ellipsis;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
             return label;
         }
 
@@ -89,7 +90,7 @@ namespace Minimap
             group = gameObject.AddComponent<CanvasGroup>();
             gameObject.AddComponent<Image>().color = new Color32(48, 52, 67, 255);
 
-            RectTransform bar = Child(window, "Title", typeof(RectTransform), typeof(Image), typeof(TitleBar));
+            RectTransform bar = Child(window, "Title", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(TitleBar));
             bar.anchorMin = new Vector2(0, 1); bar.anchorMax = bar.pivot = Vector2.one;
             bar.offsetMin = new Vector2(0, -Layout.TitleHeight); bar.offsetMax = Vector2.zero;
             bar.GetComponent<Image>().color = new Color32(127, 61, 94, 255);
@@ -200,8 +201,9 @@ namespace Minimap
             }
             bool visible = shown && !DebugHandler.HideUI && Game.Instance != null && ClusterManager.Instance?.activeWorld != null
                 && (ManagementMenu.Instance == null || !ManagementMenu.Instance.IsFullscreenUIActive());
-            if (group.blocksRaycasts != visible)
+            if (drawn != visible)
             {
+                drawn = visible;
                 group.alpha = visible ? 1 : 0;
                 group.blocksRaycasts = visible;
             }
@@ -245,8 +247,11 @@ namespace Minimap
 
         private void Upload()
         {
-            texture.SetPixelData(painter.Pixels, 0);
-            texture.Apply(false);
+            // The way the game fills its own textures. SetPixelData is missing in the game of some players.
+            GCHandle pixels = GCHandle.Alloc(painter.Pixels, GCHandleType.Pinned);
+            try { texture.LoadRawTextureData(pixels.AddrOfPinnedObject(), painter.Pixels.Length * sizeof(uint)); }
+            finally { pixels.Free(); }
+            texture.Apply();
         }
 
         private void PaintSome()
@@ -347,13 +352,21 @@ namespace Minimap
             Quad(mesh, x1 - Line, y0, x1, y1, Frame);
         }
 
+        private static UIVertex Corner(float x, float y, Color32 color)
+        {
+            UIVertex corner = UIVertex.simpleVert;
+            corner.position = new Vector3(x, y);
+            corner.color = color;
+            return corner;
+        }
+
         private static void Quad(VertexHelper mesh, float x0, float y0, float x1, float y1, Color32 color)
         {
             int first = mesh.currentVertCount;
-            mesh.AddVert(new Vector3(x0, y0), color, Vector4.zero);
-            mesh.AddVert(new Vector3(x0, y1), color, Vector4.zero);
-            mesh.AddVert(new Vector3(x1, y1), color, Vector4.zero);
-            mesh.AddVert(new Vector3(x1, y0), color, Vector4.zero);
+            mesh.AddVert(Corner(x0, y0, color));
+            mesh.AddVert(Corner(x0, y1, color));
+            mesh.AddVert(Corner(x1, y1, color));
+            mesh.AddVert(Corner(x1, y0, color));
             mesh.AddTriangle(first, first + 1, first + 2);
             mesh.AddTriangle(first + 2, first + 3, first);
         }

@@ -6,6 +6,9 @@ dotnet run --project "$PSScriptRoot\tests\Tests.csproj" -v q
 if ($LASTEXITCODE) { throw 'Tests failed.' }
 dotnet build "$PSScriptRoot\Minimap.csproj" -c Release -nologo -v q
 if ($LASTEXITCODE) { throw 'Build failed.' }
+# A Unity member the game does not use itself can be missing in the game of other players.
+dotnet run --project "$PSScriptRoot\..\tools\UnityCalls" -v q -- 'C:\Games\Steam\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed' 'C:\Temp\Minimap\Minimap\bin\Release\Minimap.dll'
+if ($LASTEXITCODE) { throw 'The mod uses Unity members that the game does not.' }
 New-Item -ItemType Directory -Force $target | Out-Null
 Copy-Item 'C:\Temp\Minimap\Minimap\bin\Release\Minimap.dll', "$PSScriptRoot\mod.yaml", "$PSScriptRoot\mod_info.yaml" $target -Force
 Write-Host "Installed in $target"
