@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 (2027-01-01)
+
+- The drawing of pipes and flow now only uses parts of Unity that the game uses itself. Others can be missing in the game of some players, which then gives the error "Method not found".
+
 ## 0.3.1 (2027-01-01)
 
 - Building a copy of an input, output or connector keeps its channel, both with the game's copy button and with the mod Blueprints Expanded.

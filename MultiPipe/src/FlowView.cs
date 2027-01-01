@@ -47,6 +47,12 @@ namespace MultiPipe
         /// <summary>For the building under the mouse and the selected one.</summary>
         private static Material hovered, selected;
         private static Mesh square;
+        /// <summary>
+        /// Where in the picture a mesh looks: scale in x and y, offset in z and w. Material.mainTextureOffset does the same, but the
+        /// game does not use it, and then it can be missing in the game of some players.
+        /// </summary>
+        private static readonly int PictureArea = Shader.PropertyToID("_MainTex_ST");
+        private static MaterialPropertyBlock glide, part;
 
         private readonly Network net;
         private readonly PipeKind kind;
@@ -95,7 +101,7 @@ namespace MultiPipe
             if (chunks.Count == 0 || !drops && !overlay) return;
             if (moving == null) MakeMaterials();
             // Game time, so the drops stop when the game is paused.
-            moving.mainTextureOffset = new Vector2(1f - Mathf.Repeat(Time.time * CellsPerSecond, 1f), 0f);
+            glide.SetVector(PictureArea, new Vector4(1f, 1f, 1f - Mathf.Repeat(Time.time * CellsPerSecond, 1f), 0f));
             int layer = overlay ? LayerMask.NameToLayer("MaskedOverlay") : 0;
             // In its overlay the game moves the pipe to 0.2 behind the ordinary pipes and the ports to 0.2 in front.
             float ordinary = Grid.GetLayerZ(kind.OverlayScene);
@@ -114,12 +120,12 @@ namespace MultiPipe
                         for (int i = 0; i < Pictures; i++)
                             if (chunk.HasArt[i])
                                 Graphics.DrawMesh(chunk.Art, new Vector3(0f, 0f, i == Connector ? connector : ordinary + (i < 3 ? 0.15f : -0.25f)),
-                                    Quaternion.identity, artMaterials[i], layer, null, i);
+                                    Quaternion.identity, artMaterials[i], layer, null, i, null);
                     }
                     if (!drops) continue;
                     if (chunk.Dirty && rebuilds++ < RebuildsPerFrame) Build(chunk, column, row);
-                    if (chunk.HasMoving) Graphics.DrawMesh(chunk.Mesh, position, Quaternion.identity, moving, layer, null, 0);
-                    if (chunk.HasStill) Graphics.DrawMesh(chunk.Mesh, position, Quaternion.identity, still, layer, null, 1);
+                    if (chunk.HasMoving) Graphics.DrawMesh(chunk.Mesh, position, Quaternion.identity, moving, layer, null, 0, glide);
+                    if (chunk.HasStill) Graphics.DrawMesh(chunk.Mesh, position, Quaternion.identity, still, layer, null, 1, null);
                 }
             if (!overlay || SelectTool.Instance == null) return;
             KSelectable chosen = SelectTool.Instance.selected, pointed = SelectTool.Instance.hover;
@@ -136,13 +142,12 @@ namespace MultiPipe
             KAnim.Build.SymbolFrameInstance frame = symbols[picture].GetFrame(frameNumber);
             Vector2 half = HalfSize(frame);
             material.mainTexture = artMaterials[picture].mainTexture;
-            material.mainTextureOffset = new Vector2(frame.uvMin.x, frame.uvMax.y);
-            material.mainTextureScale = new Vector2(frame.uvMax.x - frame.uvMin.x, frame.uvMin.y - frame.uvMax.y);
+            part.SetVector(PictureArea, new Vector4(frame.uvMax.x - frame.uvMin.x, frame.uvMin.y - frame.uvMax.y, frame.uvMin.x, frame.uvMax.y));
             // Blending (picture + white) over the picture adds just the alpha, like the highlight of the game.
             material.color = new Color(1f, 1f, 1f, colour.a);
             Grid.CellToXY(Grid.PosToCell(target), out int x, out int y);
             var position = new Vector3(x + 0.5f, y + 0.5f, picture == Connector ? Grid.GetLayerZ(kind.PortScene) - 0.3f : ordinary + (picture < 3 ? 0.05f : -0.3f));
-            Graphics.DrawMesh(square, Matrix4x4.TRS(position, Quaternion.identity, new Vector3(half.x, half.y, 1f)), material, layer);
+            Graphics.DrawMesh(square, Matrix4x4.TRS(position, Quaternion.identity, new Vector3(half.x, half.y, 1f)), material, layer, null, 0, part);
         }
 
         /// <summary>Which picture and frame a building of this kind shows.</summary>
@@ -314,14 +319,17 @@ namespace MultiPipe
             const int width = 128, rowHeight = 16, rows = 4;
             picture = new Texture2D(width, rowHeight * rows, TextureFormat.RGBA32, true)
             {
-                name = "MultiPipeDrops", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                name = "MultiPipeDrops", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear
             };
             var pixels = new Color32[width * rowHeight * rows];
             for (int row = 0; row < rows; row++)
                 for (int py = 0; py < rowHeight; py++)
                     for (int px = 0; px < width; px++)
                     {
-                        float spacing = (float)width / (row + 1);
+                        // The picture repeats, so the unused last row lies next to the first one. Its upper half is the same as
+                        // that row, so nothing else shows along the edge when the picture is small.
+                        int drops = row == rows - 1 && py >= rowHeight / 2 ? 1 : row + 1;
+                        float spacing = (float)width / drops;
                         float dx = Mathf.Abs(Mathf.Repeat(px + 0.5f, spacing) - spacing / 2f), dy = Mathf.Abs(py + 0.5f - rowHeight / 2f);
                         // A light capsule with a dark rim; the colour of the contents is multiplied on.
                         float edge = 7f - new Vector2(Mathf.Max(0f, dx - 6f), dy).magnitude;
@@ -330,6 +338,8 @@ namespace MultiPipe
                     }
             picture.SetPixels32(pixels);
             picture.Apply(true, true);
+            glide = new MaterialPropertyBlock();
+            part = new MaterialPropertyBlock();
             moving = MakeMaterial(picture);
             still = MakeMaterial(picture);
             hovered = MakeMaterial(picture);
