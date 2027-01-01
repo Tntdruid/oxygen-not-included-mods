@@ -236,7 +236,8 @@ namespace StorageNetwork
         {
             [SmelterConfig.ID] = new[] { "MetalRefinery", "Kiln" },
             [CrusherConfig.ID] = new[] { "RockCrusher" },
-            [KitchenConfig.ID] = new[] { "MicrobeMusher", "CookingStation", "GourmetCookingStation", "Deepfryer" }
+            [KitchenConfig.ID] = new[] { "MicrobeMusher", "CookingStation", "GourmetCookingStation", "Deepfryer" },
+            [WorkshopConfig.ID] = new[] { "ClothingFabricator", "SuitFabricator", "Apothecary", "CraftingTable" }
         };
 
         /// <summary>Insulated, so that nothing leaks heat, melts or evaporates on the way through.</summary>
@@ -306,6 +307,12 @@ namespace StorageNetwork
         public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_kitchen_kanim", new[] { "Steel" }, 480f, 4f);
         protected override float Heated => 368.15f;
         protected override void Configure(NetworkFabricator machine) => machine.killsGerms = true;
+    }
+
+    public class WorkshopConfig : MachineConfig
+    {
+        public const string ID = "StorageNetworkWorkshop";
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_workshop_kanim", new[] { "Steel" }, 480f, 4f);
     }
 
     /// <summary>The game's own sieve has no recipe, so this one has: the same amounts, twice as fast.</summary>

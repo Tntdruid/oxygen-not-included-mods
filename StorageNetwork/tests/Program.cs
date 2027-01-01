@@ -65,6 +65,61 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("an empty line and a long word are left alone", Network.Wrap("a\n\nabcdefgh", 4) == "a\n\nabcdefgh");
 }
 {
+    Check("part of a bottle takes its share of the germs along", Network.Germs(1000, 50, 200) == 250 && Network.Germs(1000, 200, 200) == 1000);
+    Check("germs never come from nothing", Network.Germs(0, 50, 200) == 0 && Network.Germs(5, 0, 0) == 5 && Network.Germs(1000000000, 1, 2) == 500000000);
+}
+{
+    Check("a generator starts when the batteries are low, and goes on until they are nearly full", !Network.Charging(false, 0.6f, 0.5f) && Network.Charging(false, 0.4f, 0.5f)
+        && Network.Charging(true, 0.9f, 0.5f) && !Network.Charging(true, 0.96f, 0.5f));
+    Check("at 0 % it still saves empty batteries, and at 100 % it can rest", Network.Charging(false, 0, 0) && !Network.Charging(false, 0.1f, 0) && !Network.Charging(false, 1, 1) && Network.Charging(false, 0.9f, 1));
+}
+{
+    Check("a building site gets the last kilograms too", Network.ForSites(800, 1, 10000) == 800 && Network.ForSites(0, 1, 10000) == 0);
+    Check("a large plan comes in portions, and shares the terminal with other materials", Network.ForSites(50000, 1, 10000) == 2000 && Network.ForSites(800, 1, 300) == 300 && Network.ForSites(800, 1, 0) == 0);
+    Check("building materials in pieces come as whole ones", Network.ForSites(25, 10, 10000) == 30 && Network.ForSites(20, 10, 10000) == 20);
+}
+{
+    var history = new History<string>();
+    Check("it says nothing before it has watched for a while", history.Change("Algae", 5, 1) == null && history.Due(1));
+    history.Add(10, new Dictionary<string, float> { ["Algae"] = 900, ["Coal"] = 100 });
+    Check("it notes the stock ten times per cycle", !history.Due(10.05f) && history.Due(10.11f) && history.Change("Algae", 890, 10.1f) == null);
+    Check("use and gain are per cycle", history.Change("Algae", 700, 12) == -100 && history.Change("Coal", 200, 12) == 50 && history.Change("Iron", 20, 12) == 10);
+    for (int i = 1; i <= 50; i++) history.Add(10 + i * 0.1f, new Dictionary<string, float> { ["Algae"] = 900 - i * 10 });
+    Check("only the last three cycles count", history.Count <= 32 && Math.Abs(history.Change("Algae", 400, 15).Value + 100) < 0.1f && !history.Keys.Contains("Coal"));
+    history.Pack(out var times, out var keys, out var amounts);
+    var loaded = History<string>.Unpack(times, keys, amounts);
+    Check("the history survives a save", loaded.Count == history.Count && loaded.Change("Algae", 400, 15) == history.Change("Algae", 400, 15));
+    var power = new History<string>(0.1f, 0.01f, 0.02f);
+    for (int i = 0; i <= 30; i++) power.Add(5 + i * 0.01f, new Dictionary<string, float> { ["Power"] = i < 15 ? 1000 : 1000 - (i - 15) * 10 });
+    Check("power is measured over the last minute", power.Count <= 12 && Math.Abs(power.Change("Power", 850, 5.3f).Value + 1000) < 50);
+    Check("the charge warns below 20 % until 30 %", !Network.PowerLow(false, 0.25f) && Network.PowerLow(false, 0.19f) && Network.PowerLow(true, 0.25f) && !Network.PowerLow(true, 0.31f));
+    Check("a save without a history starts afresh", History<string>.Unpack(null, null, null).Count == 0 && History<string>.Unpack(times, keys, new List<float>()).Count == 0);
+    Check("six cycles left at 100 a cycle", Network.CyclesLeft(600, -100) == 6 && Network.CyclesLeft(600, 20) == null && Network.CyclesLeft(600, null) == null);
+    Check("it warns in time, and does not flicker at the limit", !Network.RunsLow(false, 600, -100, 5) && Network.RunsLow(false, 490, -100, 5) && Network.RunsLow(true, 600, -100, 5) && !Network.RunsLow(true, 700, -100, 5));
+    Check("what is used up is low, and what grows is not", Network.RunsLow(false, 0, null, 5) && !Network.RunsLow(true, 10, 1, 5) && !Network.RunsLow(false, 10, null, 5));
+}
+{
+    var net = Line(8);
+    var home = new Drive(100, 0) { Collects = true, Priority = 1 }; var old = new Drive(1000, 1); var high = new Drive(1000, 2) { Priority = 9 }; var power = new Controller(3) { Powered = false };
+    home.Chosen.Add(Iron); old.Pile[Iron] = 60; old.Pile[Coal] = 40; high.Pile[Iron] = 20; home.Pile[Coal] = 5;
+    foreach (IDevice d in new IDevice[] { home, old, high, power }) net.Add(d);
+    net.Step();
+    Check("nothing is gathered without power", Near(home.Total, 5));
+    power.Powered = true; Steps(net, 3);
+    Check("a gathering drive gets the chosen item from all others, whatever the priority", Near(home.Pile[Iron], 80) && Near(old.Pile[Iron], 0) && Near(high.Pile[Iron], 0));
+    Check("and leaves the rest where it is", Near(old.Pile[Coal], 40) && Near(home.Pile[Coal], 5));
+    var from = new Importer(4); from.Pile[Iron] = 30; net.Add(from); Steps(net, 3);
+    Check("new ones go there first, and then to the others when it is full", Near(home.Pile[Iron], 95) && Near(high.Pile[Iron], 15) && Near(from.Pile[Iron], 0));
+    var second = new Drive(1000, 5) { Collects = true }; second.Chosen.Add(Iron); net.Add(second); Steps(net, 5);
+    Check("two gathering drives do not pull at each other", Near(home.Pile[Iron], 95) && Near(second.Pile[Iron], 15) && Near(high.Pile[Iron], 0));
+    home.Collects = second.Collects = false; home.Chosen.Clear(); second.Chosen.Clear(); Steps(net, 3);
+    Check("without the choice everything stays", Near(home.Pile[Iron], 95) && Near(second.Pile[Iron], 15));
+}
+{
+    Check("a cooler never takes more than half of the heat at once", Network.HeatToMove(new[] { 10f, 30f }, 30) == 20 && Network.HeatToMove(new[] { 100f, 300f }, 30) == 30 && Network.HeatToMove(new float[0], 30) == 0);
+    Check("the warmest cells give the most", Network.Spread(new[] { 10f, 0f, 30f }, 20).SequenceEqual(new[] { 5f, 0f, 15f }) && Network.Spread(new[] { 0f }, 20)[0] == 0);
+}
+{
     Check("a sensor starts at the low limit", Network.Filling(false, 5, 5, 20) && !Network.Filling(false, 6, 5, 20));
     Check("a sensor goes on until the high limit", Network.Filling(true, 19, 5, 20) && !Network.Filling(true, 20, 5, 20));
     Check("a sensor with equal limits does not flicker at the limit", !Network.Filling(false, 5, 5, 5) && !Network.Filling(true, 5, 5, 5) && Network.Filling(false, 4, 5, 5));
@@ -467,7 +522,10 @@ class Drive : IDrive
     public readonly HashSet<int> Chosen = new();
     public bool Emptying;
     public bool DeletesSurplus { get; set; }
-    public int Wants(int kind) => Emptying ? 0 : Chosen.Count == 0 ? 1 : Chosen.Contains(kind) ? 2 : 0;
+    /// <summary>Then it takes other kinds too, as a Disk Drive does.</summary>
+    public bool Collects { get; set; }
+    public List<IOffer> Stored() => Pile.Where(p => p.Value > 0).Select(p => (IOffer)new Importer.Offer { From = Pile, Kind = p.Key, Form = Form }).ToList();
+    public int Wants(int kind) => Emptying ? 0 : Chosen.Count == 0 ? 1 : Chosen.Contains(kind) ? 2 : Collects ? 1 : 0;
     public List<IOffer> Misplaced() => Pile.Where(p => p.Value > 0 && Wants(p.Key) == 0).Select(p => (IOffer)new Importer.Offer { From = Pile, Kind = p.Key, Form = Form }).ToList();
     public Drive(float capacity, params int[] cells) { this.capacity = capacity; Cells = cells; }
 }

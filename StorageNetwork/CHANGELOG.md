@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0 (2027-01-01)
+
+- New building: Network Item Sweeper. Picks up the items you choose that lie loose up to 4 tiles away, also bottles, and puts them straight into the drives.
+- New machine: Network Workshop. Makes the recipes of the Crafting Station, Textile Loom, Exosuit Forge and Apothecary without duplicants.
+- New building: Network Generator. Burns fuel from the drives when the batteries are low, and puts the waste back. Coal, wood, hydrogen, natural gas, petroleum and more.
+- New building: Network Monitor. A window with everything in the network, how much comes or goes per cycle and when it runs out, and a warning before the items you choose are used up.
+- New buildings: Network Cooler and Network Radiator. The cooler keeps a room at the temperature you choose, and the heat comes out at the radiator, wherever you put it.
+- New building: Network Battery. A Smart Battery for 40 kJ that can be upgraded to 80 and 160 kJ where it stands, and keeps its charge. The Network Monitor shows the charge and can warn when it is low.
+- Disk Drives: "Gather Chosen" collects the items ticked in the filter from all other drives, so that for example all Steel lies in one place. No duplicants needed.
+- Storage Terminal: brings what building sites on its planetoid lack by itself, and the building menu counts everything in the network. Before, materials in drives with "Forbid Pickup" or on other planetoids showed as missing.
+
 ## 0.11.1 (2027-01-01)
 
 - Fixed: long status lines were cut off at the edge of the panel. They now go on the next line, in all buildings.

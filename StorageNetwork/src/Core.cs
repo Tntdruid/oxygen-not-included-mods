@@ -84,6 +84,10 @@ namespace StorageNetwork
         bool DeletesSurplus { get; }
         /// <summary>What should move to other drives, because it is no longer wanted here.</summary>
         List<IOffer> Misplaced();
+        /// <summary>Gathers what is chosen for it from the other drives.</summary>
+        bool Collects { get; }
+        /// <summary>What a gathering drive may take from it.</summary>
+        List<IOffer> Stored();
     }
 
     /// <summary>Something an importer can take.</summary>
@@ -141,8 +145,94 @@ namespace StorageNetwork
         }
     }
 
+    /// <summary>What there was of everything in the last cycles, to see how fast it comes and goes.</summary>
+    public sealed class History<T>
+    {
+        /// <summary>In cycles: how far back it goes, how often it notes the stock, and the least it needs for an answer.</summary>
+        private readonly float window, step, least;
+
+        public History(float window = 3f, float step = 0.1f, float least = 0.25f)
+        {
+            this.window = window;
+            this.step = step;
+            this.least = least;
+        }
+
+        private readonly List<KeyValuePair<float, Dictionary<T, float>>> notes = new List<KeyValuePair<float, Dictionary<T, float>>>();
+
+        public int Count => notes.Count;
+        public IEnumerable<T> Keys => notes.SelectMany(note => note.Value.Keys).Distinct();
+
+        public bool Due(float now) => notes.Count == 0 || now - notes[notes.Count - 1].Key >= step;
+
+        public void Add(float now, Dictionary<T, float> stock)
+        {
+            notes.Add(new KeyValuePair<float, Dictionary<T, float>>(now, new Dictionary<T, float>(stock)));
+            while (notes.Count > 1 && now - notes[0].Key > window + step / 2f) notes.RemoveAt(0);
+        }
+
+        /// <summary>Per cycle since the oldest note, or null when that is too short ago.</summary>
+        public float? Change(T key, float amount, float now)
+        {
+            if (notes.Count == 0 || now - notes[0].Key < least) return null;
+            notes[0].Value.TryGetValue(key, out float before);
+            return (amount - before) / (now - notes[0].Key);
+        }
+
+        /// <summary>As plain lists: one row of amounts per time.</summary>
+        public void Pack(out List<float> times, out List<T> keys, out List<float> amounts)
+        {
+            times = notes.Select(note => note.Key).ToList();
+            List<T> all = keys = Keys.ToList();
+            amounts = notes.SelectMany(note => all.Select(key => note.Value.TryGetValue(key, out float amount) ? amount : 0f)).ToList();
+        }
+
+        public static History<T> Unpack(List<float> times, List<T> keys, List<float> amounts)
+        {
+            var history = new History<T>();
+            if (times == null || keys == null || amounts == null || amounts.Count != times.Count * keys.Count) return history;
+            for (int i = 0; i < times.Count; i++)
+            {
+                var stock = new Dictionary<T, float>();
+                for (int j = 0; j < keys.Count; j++) if (amounts[i * keys.Count + j] > 0f) stock[keys[j]] = amounts[i * keys.Count + j];
+                history.Add(times[i], stock);
+            }
+            return history;
+        }
+    }
+
     public sealed class Network
     {
+        /// <summary>How much heat to move between cells: at most half of what there is, so the temperature settles instead of swinging.</summary>
+        public static float HeatToMove(IReadOnlyList<float> cells, float most) => Math.Min(most, cells.Sum() / 2f);
+
+        /// <summary>Shared out by how much each cell has to give or room for.</summary>
+        public static float[] Spread(IReadOnlyList<float> cells, float heat)
+        {
+            float all = cells.Sum();
+            return cells.Select(cell => all <= 0f ? 0f : heat * cell / all).ToArray();
+        }
+
+        /// <summary>Until nothing is left, or null when it does not go down.</summary>
+        public static float? CyclesLeft(float amount, float? change) => change.HasValue && change.Value < -Epsilon ? amount / -change.Value : (float?)null;
+
+        /// <summary>Whether to warn. It takes a little more to end the warning than to begin it, so it does not come and go.</summary>
+        public static bool RunsLow(bool before, float amount, float? change, float limit)
+        {
+            if (amount <= Epsilon) return true;
+            float? left = CyclesLeft(amount, change);
+            return left.HasValue && left.Value < (before ? limit * 1.25f : limit);
+        }
+
+        /// <summary>Power goes too fast to count in cycles, so it is the charge (0 to 1) that gives the warning.</summary>
+        public static bool PowerLow(bool before, float charge) => charge < (before ? 0.3f : 0.2f);
+
+        /// <summary>Whether a generator runs: from when the batteries are below its limit until they are nearly full, so it does not flicker.</summary>
+        public static bool Charging(bool before, float charge, float start) => charge <= Epsilon || charge < (before ? Math.Max(start, 0.95f) : Math.Min(start, 0.95f));
+
+        /// <summary>The germs that go along when part of a pile is taken.</summary>
+        public static int Germs(int count, float taken, float mass) => mass <= 0f || taken >= mass ? count : (int)(count * (double)taken / mass);
+
         /// <summary>
         /// Whether duplicants may bring something, by the room in the drives that take it. It takes more room to begin than to
         /// go on: every change calls off the errands under way.
@@ -256,6 +346,7 @@ namespace StorageNetwork
             foreach (Group group in groups)
             {
                 bool online = group.Online;
+                if (online) Gather(group.Drives);
                 if (online)
                     foreach (IDrive drive in group.Drives)
                     {
@@ -281,22 +372,36 @@ namespace StorageNetwork
             }
         }
 
+        private static bool Collects(IDrive drive, int kind) => drive.Collects && drive.Wants(kind) == 2;
+
+        /// <summary>Brings what is chosen for the gathering drives there. Another drive it is chosen for keeps its own.</summary>
+        private static void Gather(List<IDrive> all)
+        {
+            List<IDrive> collectors = all.FindAll(d => d.Collects && d.Free > Epsilon);
+            if (collectors.Count == 0) return;
+            foreach (IDrive drive in all)
+            {
+                List<IOffer> strays = drive.Stored().FindAll(offer => drive.Wants(offer.Kind) < 2 && collectors.Exists(d => d.Form == offer.Form && Collects(d, offer.Kind)));
+                if (strays.Count > 0) Distribute(all.FindAll(d => d != drive && d.Collects), strays, gather: true);
+            }
+        }
+
         private static PortState Import(List<IDrive> all, IImporter importer)
         {
             List<IOffer> offers = importer.Offers();
             return offers.Count == 0 ? PortState.Idle : Distribute(all, offers, mayDelete: true);
         }
 
-        private static PortState Distribute(List<IDrive> all, List<IOffer> offers, bool mayDelete = false)
+        private static PortState Distribute(List<IDrive> all, List<IOffer> offers, bool mayDelete = false, bool gather = false)
         {
             float budget = MaxFlow;
             bool refused = true, deleted = false;
             foreach (IOffer offer in offers)
             {
                 // Among equal priorities the drives that already hold the item come first, so it stays in one pile.
-                List<IDrive> willing = all.FindAll(d => d.Form == offer.Form && d.Wants(offer.Kind) > 0);
+                List<IDrive> willing = all.FindAll(d => d.Form == offer.Form && (gather ? Collects(d, offer.Kind) : d.Wants(offer.Kind) > 0));
                 refused &= willing.Count == 0;
-                foreach (IDrive drive in willing.Where(d => d.Free > Epsilon).OrderByDescending(d => d.Priority)
+                foreach (IDrive drive in willing.Where(d => d.Free > Epsilon).OrderByDescending(d => Collects(d, offer.Kind)).ThenByDescending(d => d.Priority)
                     .ThenByDescending(d => d.Wants(offer.Kind)).ThenByDescending(d => d.Has(offer.Kind)).ToList())
                 {
                     if (budget <= Epsilon) return PortState.Working;
@@ -337,6 +442,16 @@ namespace StorageNetwork
         {
             if (unit > 0f && unit != 1f) keep = (float)(Math.Max(1.0, Math.Floor(keep / unit + Epsilon)) * unit);
             return stored < keep * 0.9f ? keep - stored : 0f;
+        }
+
+        /// <summary>
+        /// How much a terminal holds of one material for building sites. Unlike a refill it is exact, or the last kilograms would
+        /// never come. Large plans come in portions, so they do not fill the terminal.
+        /// </summary>
+        public static float ForSites(float need, float unit, float left)
+        {
+            if (unit > 0f && unit != 1f) need = (float)(Math.Ceiling(need / unit - Epsilon) * unit);
+            return Math.Max(0f, Math.Min(need, Math.Min(left, 2000f)));
         }
 
         /// <summary>The first pile with room for all of it, or -1. The game cuts off what goes above the limit of a pile.</summary>

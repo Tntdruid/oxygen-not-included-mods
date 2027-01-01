@@ -323,6 +323,8 @@ namespace StorageNetwork
         [Serialize] private bool takesDeliveries;
 
         private Deliveries deliveries;
+        /// <summary>What it brings for building sites.</summary>
+        private HashSet<Tag> forSites = new HashSet<Tag>();
         /// <summary>Where they put it, apart from what is kept ready.</summary>
         public Storage Inbox { get; private set; }
 
@@ -334,6 +336,7 @@ namespace StorageNetwork
             keep = Mathf.Clamp(keep, MinKeep, MaxKeep);
             Inbox = GetComponents<Storage>().FirstOrDefault(storage => storage != Storage);
             deliveries = new Deliveries(Inbox);
+            BuildSites.Terminals.Add(this);
             Subscribe((int)GameHashes.CopySettings, OnCopySettings);
             Subscribe((int)GameHashes.RefreshUserMenu, OnMenu);
             base.OnSpawn();
@@ -341,6 +344,7 @@ namespace StorageNetwork
 
         protected override void OnCleanUp()
         {
+            BuildSites.Terminals.Remove(this);
             deliveries?.Stop();
             base.OnCleanUp();
         }
@@ -370,20 +374,26 @@ namespace StorageNetwork
             ShareId(Inbox);
         }
 
+        private Dictionary<Tag, float> SiteNeeds => BuildSites.Needs(BuildSites.Home(this.GetMyWorld()));
+
         protected override string DescribeTarget() => ModStrings.TerminalTarget
+            + (forSites.Count == 0 || !Online ? "" : "\n" + string.Format(ModStrings.ForBuilders, string.Join(", ", forSites.Take(4).Select(tag => tag.ProperName())) + (forSites.Count > 4 ? " ..." : "")))
             + (!takesDeliveries || !Online ? "" : "\n" + (deliveries.Open ? ModStrings.TakesDeliveries : ModStrings.NoRoomForDeliveries));
 
         public List<IOffer> Offers()
         {
             var offers = new List<IOffer>();
             Machine.CollectStored(Inbox, offers);
-            Machine.CollectReturns(Storage, Accepted, offers);
+            var staying = new HashSet<Tag>(Accepted);
+            staying.UnionWith(SiteNeeds.Keys);
+            Machine.CollectReturns(Storage, staying, offers);
             return offers;
         }
 
         public List<IWish> Wishes()
         {
             var wishes = new List<IWish>();
+            forSites = Machine.CollectForSites(Storage, SiteNeeds, Accepted, keep, Group.Drives, wishes);
             if (Accepted.Count > 0) Machine.CollectRefills(Storage, Accepted, keep, Group.Drives, wishes);
             return wishes;
         }
@@ -426,6 +436,15 @@ namespace StorageNetwork
             if (chosen == null || chosen.Count == 0) return 1;
             foreach (Tag tag in chosen) if (tag.GetHash() == kind) return 2;
             return 0;
+        }
+
+        public virtual bool Collects => false;
+
+        public virtual List<IOffer> Stored()
+        {
+            var offers = new List<IOffer>();
+            Machine.CollectStored(Storage, offers);
+            return offers;
         }
 
         public List<IOffer> Misplaced()
@@ -530,6 +549,19 @@ namespace StorageNetwork
     {
         /// <summary>Set by the player: duplicants must use a terminal instead of walking to the drive.</summary>
         [Serialize] private bool networkOnly;
+        /// <summary>Set by the player: the network gathers here what is chosen in the filter.</summary>
+        [Serialize] private bool collects;
+
+        public override bool Collects => collects && !Emptying;
+
+        /// <summary>It still takes other items too.</summary>
+        public override int Wants(int kind)
+        {
+            int wants = base.Wants(kind);
+            if (wants == 0 || !collects) return wants;
+            foreach (Tag tag in GetComponent<TreeFilterable>().AcceptedTags) if (tag.GetHash() == kind) return 2;
+            return wants;
+        }
 
         private FilteredStorage deliveries;
         private bool wasFull;
@@ -567,10 +599,20 @@ namespace StorageNetwork
         private void OnCopySettings(object data)
         {
             var source = (data as GameObject)?.GetComponent<DiskDrive>();
-            if (source != null && source.networkOnly != networkOnly) SetNetworkOnly(source.networkOnly);
+            if (source == null) return;
+            collects = source.collects;
+            if (source.networkOnly != networkOnly) SetNetworkOnly(source.networkOnly);
         }
 
-        private void OnRefreshUserMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+        private void OnRefreshUserMenu(object data)
+        {
+            Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+                "action_switch_toggle", collects ? ModStrings.StopGathering : ModStrings.Gather, () => collects = !collects, Action.NumActions, null, null, null,
+                collects ? ModStrings.StopGatheringTooltip : ModStrings.GatherTooltip));
+            AddPickupButton();
+        }
+
+        private void AddPickupButton() => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
             "action_move_to_storage", networkOnly ? ModStrings.AllowPickup : ModStrings.ForbidPickup,
             () => SetNetworkOnly(!networkOnly), Action.NumActions, null, null, null,
             networkOnly ? ModStrings.AllowPickupTooltip : ModStrings.ForbidPickupTooltip));
@@ -588,6 +630,7 @@ namespace StorageNetwork
         protected override string Describe() =>
             base.Describe()
             + "\n" + (GetComponent<TreeFilterable>().AcceptedTags.Count == 0 ? ModStrings.NoDeliveries : ModStrings.Deliveries)
+            + (!collects ? "" : "\n" + (GetComponent<TreeFilterable>().AcceptedTags.Count == 0 ? ModStrings.GathersNothing : ModStrings.Gathers))
             + (networkOnly ? "\n" + ModStrings.PickupForbidden : "");
     }
 
@@ -628,6 +671,13 @@ namespace StorageNetwork
             if (filter == null) return Network.Suits(heldKinds, kind) ? 1 : 0;
             foreach (Tag tag in filter.AcceptedTags) if (tag.GetHash() == kind) return 1;
             return 0;
+        }
+
+        /// <summary>A refrigerator or locker keeps what is chosen in its own filter, or food would end up where it rots.</summary>
+        public override List<IOffer> Stored()
+        {
+            List<IOffer> offers = base.Stored();
+            return filter == null ? offers : offers.FindAll(offer => Wants(offer.Kind) == 0);
         }
 
         protected override void OnSpawn()

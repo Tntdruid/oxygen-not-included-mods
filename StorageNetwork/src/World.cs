@@ -48,6 +48,7 @@ namespace StorageNetwork
             {
                 // Mixed by the game's own rules, so a drive has one pile of each liquid or gas.
                 SimHashes id = element.ElementID;
+                if (source == null) return MoveLoose(item, element, target, mass);
                 source.ConsumeAndGetDisease(element.Element.tag, mass, out float taken, out Klei.SimUtil.DiseaseInfo germs, out float temperature);
                 if (taken > 0f) AddFluid(target, id, taken, temperature, germs);
                 return taken;
@@ -69,6 +70,22 @@ namespace StorageNetwork
             {
                 source.Trigger((int)GameHashes.OnStorageChange, item.gameObject);
                 source.OnStorageChange?.Invoke(item.gameObject);
+            }
+            return mass;
+        }
+
+        /// <summary>A bottle on the floor.</summary>
+        private static float MoveLoose(Pickupable item, PrimaryElement element, Storage target, float mass)
+        {
+            bool all = mass >= element.Mass - Network.Epsilon;
+            if (all) mass = element.Mass;
+            int germs = Network.Germs(element.DiseaseCount, mass, element.Mass);
+            AddFluid(target, element.ElementID, mass, element.Temperature, new Klei.SimUtil.DiseaseInfo { idx = element.DiseaseIdx, count = germs });
+            if (all) item.gameObject.DeleteObject();
+            else
+            {
+                element.ModifyDiseaseCount(-germs, "StorageNetwork");
+                element.Mass -= mass;
             }
             return mass;
         }
@@ -264,10 +281,38 @@ namespace StorageNetwork
             }
         }
 
+        /// <summary>What building sites lack, as far as the drives have it. Returns what is brought for them.</summary>
+        /// <param name="kept">What the terminal keeps of the chosen items anyway.</param>
+        public static HashSet<Tag> CollectForSites(Storage storage, Dictionary<Tag, float> needs, HashSet<Tag> accepted, float kept, List<IDrive> drives, List<IWish> wishes)
+        {
+            var brought = new HashSet<Tag>();
+            if (needs.Count == 0) return brought;
+            HashSet<Tag> stock = Stocked(drives, new HashSet<Tag>(needs.Keys));
+            float left = storage.capacityKg / 2f, room = storage.RemainingCapacity();
+            foreach (KeyValuePair<Tag, float> need in needs)
+            {
+                float held = storage.GetMassAvailable(need.Key);
+                if (held > Network.Epsilon || stock.Contains(need.Key)) brought.Add(need.Key);
+                float want = Network.ForSites(need.Value, FetchChore.GetMassPerUnit(need.Key), left);
+                left -= want;
+                float mass = Mathf.Min(room, want - (accepted.Contains(need.Key) ? Mathf.Max(held, kept) : held));
+                if (mass <= Network.Epsilon || !stock.Contains(need.Key)) continue;
+                room -= mass;
+                wishes.Add(new Wish(storage, need.Key, mass, null, null, null));
+            }
+            return brought;
+        }
+
         /// <summary>Fills up one kind in a building's own storage.</summary>
         public static void CollectNeed(Storage storage, Tag tag, float keep, List<IWish> wishes)
         {
             float mass = Mathf.Min(storage.RemainingCapacity(), Network.Refill(storage.GetMassAvailable(tag), keep, FetchChore.GetMassPerUnit(tag)));
+            if (mass > Network.Epsilon) wishes.Add(new Wish(storage, tag, mass, null, null, null));
+        }
+
+        /// <summary>This much and no less, also when it is only the last little bit.</summary>
+        public static void CollectExactly(Storage storage, Tag tag, float mass, List<IWish> wishes)
+        {
             if (mass > Network.Epsilon) wishes.Add(new Wish(storage, tag, mass, null, null, null));
         }
 
@@ -288,8 +333,28 @@ namespace StorageNetwork
             float mass = 0f;
             foreach (IDrive drive in group.Drives) mass += ((Drive)drive).Storage.GetMassAvailable(tag);
             // What a machine holds is on its way to become something else.
-            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is IWorkWatts)) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
+            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is IWorkWatts || port is GeneratorPort || port is BatteryPort)) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
             return mass;
+        }
+
+        /// <summary>All of it, item by item, counted as above but in units.</summary>
+        public static Dictionary<Tag, float> Stock(Group group)
+        {
+            var stock = new Dictionary<Tag, float>();
+            foreach (IDrive drive in group.Drives) Count(((Drive)drive).Storage);
+            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is IWorkWatts || port is GeneratorPort || port is BatteryPort)) Count(((StoragePort)port).Storage);
+            return stock;
+
+            void Count(Storage storage)
+            {
+                foreach (GameObject go in storage.items)
+                {
+                    if (go == null) continue;
+                    Tag tag = go.PrefabID();
+                    stock.TryGetValue(tag, out float units);
+                    stock[tag] = units + go.GetComponent<PrimaryElement>().Units;
+                }
+            }
         }
 
         private static void CollectLoose(int cell, HashSet<Tag> accepted, List<IOffer> offers)
@@ -301,6 +366,12 @@ namespace StorageNetwork
                 Pickupable item = entry.pickupable;
                 if (item != null && item.storage == null && accepted.Contains(item.KPrefabID.PrefabTag)) offers.Add(new Offer(item));
             }
+        }
+
+        /// <summary>What lies loose in reach, with a clear line to it.</summary>
+        public static void CollectAround(int centre, int range, HashSet<Tag> accepted, List<IOffer> offers)
+        {
+            foreach (int cell in Surroundings.Find(centre, range, element => !element.IsSolid)) CollectLoose(cell, accepted, offers);
         }
 
         public static Form FormOf(Tag tag)

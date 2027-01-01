@@ -102,6 +102,60 @@ namespace StorageNetwork
         public const string ClimateOnTooltip = "Heat or cool the plant when it gets too cold or too hot to grow. The heat goes to the other side of the tile.";
         public const string Sweeps = "Sucks up the chosen liquids in reach";
         public const string SweepsDownTo = "Sucks up the chosen liquids in reach, but leaves {0} in each tile";
+        public const string MovesHeat = "Moves {0} kDTU/s to the radiators";
+        public const string NoRadiator = "No Network Radiator on the network to send the heat to";
+        public const string RadiatorsHot = "The radiators cannot take more heat where they are";
+        public const string ColdEnough = "Nothing in reach is above {0}";
+        public const string GivesHeat = "Gives off {0} kDTU/s";
+        public const string NoAirForHeat = "No gas or liquid in reach to give the heat to";
+        public const string TooHotHere = "Everything in reach is as hot as it may get";
+        public const string NoHeat = "Waits for heat from a Network Cooler";
+        public const string CoolTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKCOOLER.TITLE";
+        public const string CoolTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKCOOLER.TOOLTIP";
+        public const string Gather = "Gather Chosen";
+        public const string GatherTooltip = "The network moves the items chosen in the filter here from all other drives, without duplicants";
+        public const string StopGathering = "Stop Gathering";
+        public const string StopGatheringTooltip = "Leave items in the drives they are in";
+        public const string Gathers = "Gathers the chosen items from the other drives";
+        public const string GathersNothing = "Gathers nothing: tick items in the filter";
+        public const string ShowMonitor = "Show Window";
+        public const string ShowMonitorTooltip = "Shows what the network has, how fast it comes and goes, and when it runs out";
+        public const string MonitorTitle = "Network Monitor: {0} items, per cycle over the last 3";
+        public const string MonitorOffline = "Network Monitor: the network is offline";
+        public const string ColumnWarn = "Warn";
+        public const string ColumnItem = "Item";
+        public const string ColumnStock = "In stock";
+        public const string ColumnChange = "Per cycle";
+        public const string ColumnLeft = "Empty in";
+        public const string Cycles = "{0} cycles";
+        public const string UsedUp = "empty";
+        public const string EmptyIn = "empty in {0}";
+        public const string Seconds = "{0} s";
+        public const string BatteryPower = "Battery power";
+        public const string BatterySize = "Size {0} of {1}: holds {2}";
+        public const string BatteryAlone = "Works without a Storage Cable. With one, a Network Monitor can watch it and the drives supply upgrades";
+        public const string Upgrading = "Upgrade: {0} of {1} {2}";
+        public const string PartsFromNetwork = "The drives supply it";
+        public const string PartsFromDuplicants = "Duplicants bring it";
+        public const string UpgradeBattery = "Upgrade";
+        public const string UpgradeBatteryTooltip = "Makes the battery larger, so that it holds {0}. Costs {1}, from the drives of its Storage Network or else brought by duplicants. It keeps its charge and runs meanwhile.";
+        public const string StopUpgrade = "Cancel Upgrade";
+        public const string StopUpgradeTooltip = "Keep the size it has. What was already brought falls out.";
+        public const string RunningLow = "Running low: {0}";
+        public const string RunningLowTooltip = "A Network Monitor warns about the Storage Network:";
+        public const string NothingWatched = "No warnings: tick items in the list or click them in the window";
+        public const string NothingLow = "The chosen items last more than {0} cycles";
+        public const string WarnTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKMONITOR.TITLE";
+        public const string WarnTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKMONITOR.TOOLTIP";
+        public const string NoFuelChosen = "No fuel chosen: pick one in the list";
+        public const string MakesPower = "Makes {0} from {1}";
+        public const string VentsWaste = "No room in the drives: waste goes into the room";
+        public const string BatteriesFull = "Waits: batteries at {0}, starts below {1}";
+        public const string NoWire = "Not connected to a power wire";
+        public const string StartTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKGENERATOR.TITLE";
+        public const string StartTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKGENERATOR.TOOLTIP";
+        public const string SweepsItems = "Picks up the chosen items that lie loose in reach";
+        public const string NothingLoose = "None of the chosen items in reach";
         public const string PurifiesAir = "Takes the chosen gases out of the air in reach";
         public const string NoBadAir = "None of the chosen gases in reach";
         public const string NoPuddles = "None of the chosen liquids in reach";
@@ -149,6 +203,7 @@ namespace StorageNetwork
         public const string Missing = "Chosen items are not in stock";
         public const string Working = "Moving items";
         public const string NoFilter = "Choose the items to move";
+        public const string ForBuilders = "For building sites: {0}";
         public const string NoneKept = "Tick the items to keep ready here";
         public const string NoneCrafted = "Tick the items to keep in stock";
         public const string CraftTarget = "Keeps {0} in stock of each item";
@@ -898,7 +953,7 @@ namespace StorageNetwork
         {
             ModStrings.AddBuilding(ControllerConfig.ID, "Storage Controller",
                 "It knows where everything is. It will not shut up about it.",
-                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Liquid Sweeper or Network Air Purifier that works, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
+                "Runs a Storage Network. Uses 120 W, plus 10 W per importer, exporter, terminal, sensor or machine, 80 W per Network Farm Tile that cools or heats, 60 W per Network Deodorizer or Network Algae Terrarium that works, 120 W per Network Item Sweeper, Network Liquid Sweeper or Network Air Purifier that works, up to 240 W per Network Cooler, up to 240 W per Network Carbon Skimmer, and 20 W per drive (Large ones 40 W, Huge ones 80 W, External Storage 10 W).");
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
@@ -937,6 +992,10 @@ namespace StorageNetwork
                 "It has never met a puddle it did not like.",
                 "Sucks up the chosen liquids from the floor up to 4 tiles away, 5 kg/s, straight into the Liquid Drives of a Storage Network. No pump, no pipes, no mopping. "
                 + "Does not reach through walls and floors.");
+            ModStrings.AddBuilding(ItemSweeperConfig.ID, "Network Item Sweeper",
+                "Nothing stays on the floor for long. Keep an eye on your lunch.",
+                "Picks up the chosen items that lie loose up to 4 tiles away, also bottles, and puts them straight into the drives of a Storage Network. No Duplicants, no rails. "
+                + "Does not reach through walls and floors, and leaves what is stored in buildings.");
             ModStrings.AddBuilding(AirPurifierConfig.ID, "Network Air Purifier",
                 "Picky about its air, and proud of it.",
                 "Takes the chosen gases out of the air up to 4 tiles away, 500 g/s, straight into the Gas Drives of a Storage Network, and leaves the rest. No pump, no pipes, no filter. "
@@ -967,7 +1026,7 @@ namespace StorageNetwork
             ModStrings.AddBuilding(TerminalConfig.ID, "Storage Terminal",
                 "Ask, and it shall be dispensed.",
                 "Pick-up point for a Storage Network. Its list shows and searches everything in the network, also liquids and gases, which come in bottles. Keeps the chosen items "
-                + "ready for Duplicants and Auto-Sweepers, and sends back what is no longer chosen. Can also take in everything that lies loose, bottles too.");
+                + "ready for Duplicants and Auto-Sweepers, and sends back what is no longer chosen. Brings what building sites lack by itself. Can also take in everything that lies loose, bottles too.");
             Strings.Add(ModStrings.LinkTitleKey, "Channel");
             Strings.Add(ModStrings.LinkTooltipKey, "All powered Network Links on the same channel make one network, also between planetoids.");
             ModStrings.AddBuilding(LinkConfig.ID, "Network Link",
@@ -986,6 +1045,21 @@ namespace StorageNetwork
                 "Breathes in so you do not have to.",
                 "Turns Polluted Oxygen up to 3 tiles away into Oxygen, up to 500 g/s, five times as fast as a Deodorizer. Uses sand or another filter material from the drives of a Storage Network, "
                 + "and puts the Clay there. Uses 60 W of the Storage Controller while it cleans.");
+            Strings.Add(ModStrings.WarnTitleKey, "Warn This Many Cycles Before");
+            Strings.Add(ModStrings.WarnTooltipKey, "Gives a warning when a chosen item runs out within this many cycles, at the pace of the last 3 cycles.");
+            ModStrings.AddBuilding(MonitorConfig.ID, "Network Monitor",
+                "It saw the algae shortage coming. It always does.",
+                "Opens a window with everything a Storage Network holds, how much comes or goes per cycle, and when it runs out. Warns before the chosen items are used up.");
+            Strings.Add(ModStrings.CoolTitleKey, "Cool Down To");
+            Strings.Add(ModStrings.CoolTooltipKey, "It cools gases and liquids in reach that are warmer than this.");
+            ModStrings.AddBuilding(CoolerConfig.ID, "Network Cooler",
+                "The heat is not gone. It is just somebody else's problem now.",
+                "Cools the gases and liquids up to 4 tiles away to the chosen temperature, and sends the heat through a Storage Network to a Network Radiator. Up to 30 kDTU/s, "
+                + "for up to 240 W of the Storage Controller. Does not work without a radiator.");
+            ModStrings.AddBuilding(RadiatorConfig.ID, "Network Radiator",
+                "Please do not dry your socks on it.",
+                "Gives off the heat of the Network Coolers on a Storage Network to the gases and liquids up to 3 tiles away, up to 120 kDTU/s. Works best in a pool or a large, cold room, "
+                + "and not in a vacuum. Heats nothing above 120 °C, and no liquid to a boil.");
             ModStrings.AddBuilding(SensorConfig.ID, "Network Sensor",
                 "Counts everything. Twice, if you look away.",
                 "Sends an automation signal by how much a Storage Network holds of the chosen items, liquids and gases together. Green from the low limit until the high one is reached, or the other way around. "
@@ -1014,6 +1088,20 @@ namespace StorageNetwork
                 "The secret ingredient is cable.",
                 "Makes the recipes of the Microbe Musher, Electric Grill, Gas Range and Deep Fryer, without Duplicants, pipes or gas. Takes the ingredients, also water, "
                 + "from a Storage Network and puts the food back without germs.");
+            Strings.Add(ModStrings.StartTitleKey, "Start When Batteries Are Below");
+            Strings.Add(ModStrings.StartTooltipKey, "It starts when the batteries on its wire have less charge than this together, and runs until they are nearly full. Without batteries it always runs.");
+            ModStrings.AddBuilding(NetworkBatteryConfig.ID, "Network Battery",
+                "It started small, like everybody else.",
+                "A Smart Battery for 40 kJ that can be upgraded twice where it stands, to 80 kJ and 160 kJ. Needs a power wire like any battery. "
+                + "With a Storage Cable a Network Monitor shows its charge, and the drives supply the upgrades.");
+            ModStrings.AddBuilding(GeneratorConfig.ID, "Network Generator",
+                "It will eat anything that burns. Please do not stand still.",
+                "Burns the chosen fuel from the drives of a Storage Network, one kind at a time, and makes as much power as the generator made for that fuel: 600 W from Coal, 800 W from Hydrogen or Natural Gas, "
+                + "2 kW from Petroleum. Carbon Dioxide and Polluted Water go back to the drives. Starts only when the batteries are low.");
+            ModStrings.AddBuilding(WorkshopConfig.ID, "Network Workshop",
+                "One size fits most. The rest get a bigger helmet.",
+                "Makes the recipes of the Crafting Station, Textile Loom, Exosuit Forge and Apothecary, without Duplicants: suits, clothes, medicine and more. Takes the ingredients "
+                + "from a Storage Network and puts the products back.");
             ModStrings.AddBuilding(PurifierConfig.ID, "Network Water Purifier",
                 "Do not ask where it has been.",
                 "Turns Polluted Water from the Liquid Drives of a Storage Network into Water, up to 10 kg/s, without pipes. Uses sand or another filter material from the Disk Drives, "
@@ -1045,9 +1133,9 @@ namespace StorageNetwork
             Techs techs = Db.Get().Techs;
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
-                ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID, SensorConfig.ID,
-                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID,
-                LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
+                ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID, SensorConfig.ID, MonitorConfig.ID,
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, WorkshopConfig.ID, GeneratorConfig.ID, NetworkBatteryConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID, CoolerConfig.ID, RadiatorConfig.ID,
+                ItemSweeperConfig.ID, LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, AirPurifierConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });
             techs.Get("SolidSpace").unlockedItemIDs.AddRange(new[] { LargeDiskDriveConfig.ID, HugeDiskDriveConfig.ID, LinkConfig.ID,
@@ -1102,9 +1190,14 @@ namespace StorageNetwork
         private static readonly System.Reflection.MethodInfo AddRow = AccessTools.Method(typeof(TreeFilterableSideScreen), "AddRow");
         /// <summary>Only while the list of an Autocrafter is being filled.</summary>
         internal static Dictionary<Tag, List<Tag>> Extra;
+        /// <summary>Only while the list of a generator is being filled.</summary>
+        internal static bool FuelOnly;
 
-        public static void Prefix(GameObject ___target) =>
+        public static void Prefix(GameObject ___target)
+        {
             Extra = ___target != null && ___target.TryGetComponent(out Autocrafter crafter) ? crafter.Makes() : null;
+            FuelOnly = ___target != null && ___target.TryGetComponent(out GeneratorPort _);
+        }
 
         public static void Postfix(TreeFilterableSideScreen __instance, Storage ___storage, Dictionary<Tag, TreeFilterableSideScreenRow> ___tagRowMap)
         {
@@ -1114,7 +1207,11 @@ namespace StorageNetwork
                 if (Extra.ContainsKey(category) && !___tagRowMap.ContainsKey(category)) AddRow.Invoke(__instance, new object[] { category });
         }
 
-        public static void Finalizer() => Extra = null;
+        public static void Finalizer()
+        {
+            Extra = null;
+            FuelOnly = false;
+        }
     }
 
     [HarmonyPatch(typeof(TreeFilterableSideScreenRow), nameof(TreeFilterableSideScreenRow.SetElement))]
@@ -1122,6 +1219,7 @@ namespace StorageNetwork
     {
         public static void Prefix(Tag mainElementTag, ref Dictionary<Tag, bool> filterMap)
         {
+            if (CraftableListPatch.FuelOnly) filterMap = filterMap.Where(item => Fuel.All.ContainsKey(item.Key)).ToDictionary(item => item.Key, item => item.Value);
             if (CraftableListPatch.Extra == null || !CraftableListPatch.Extra.TryGetValue(mainElementTag, out List<Tag> made)) return;
             var all = new Dictionary<Tag, bool>(filterMap);
             // The row reads from the building which ones are ticked.

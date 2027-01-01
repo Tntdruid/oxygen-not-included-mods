@@ -146,13 +146,70 @@ namespace StorageNetwork
             CellEventLogger.Instance.ElementEmitted, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount);
     }
 
+    /// <summary>The Auto-Sweeper's cousin for everything that lies loose. It needs no buffer: the items go straight to the drives.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class ItemSweeper : StoragePort, IImporter, IWorkWatts
+    {
+        /// <summary>So that the picture and the power do not flicker with every item.</summary>
+        private const float Busy = 3f;
+
+        private Operational operational;
+        private float busyUntil;
+        private string shown;
+
+        private bool Works => Online && operational != null && operational.IsOperational;
+        public float Watts => Works && GameClock.Instance.GetTime() < busyUntil ? Sweeper.SweepWatts : 0f;
+
+        protected override bool NeedsBuilding => false;
+        protected override string Idle => ModStrings.NothingLoose;
+        protected override string DescribeTarget() => ModStrings.SweepsItems;
+        protected override string Describe() => Group != null && !operational.IsOperational ? DescribeTarget() + "\n" + ModStrings.SwitchedOff : base.Describe();
+
+        protected override void OnSpawn()
+        {
+            operational = GetComponent<Operational>();
+            base.OnSpawn();
+        }
+
+        protected override void Refresh()
+        {
+            if (State == PortState.Working) busyUntil = GameClock.Instance.GetTime() + Busy;
+            operational.SetActive(Watts > 0f);
+            string anim = !Works ? "off" : Watts > 0f ? "working_loop" : "on";
+            if (shown == anim) return;
+            shown = anim;
+            Look.Play(this, anim);
+        }
+
+        public List<IOffer> Offers()
+        {
+            var offers = new List<IOffer>();
+            if (Works && Accepted.Count > 0) Machine.CollectAround(Cell, Sweeper.Range, Accepted, offers);
+            return offers;
+        }
+    }
+
+    public class ItemSweeperConfig : SweeperConfig
+    {
+        public const string ID = "StorageNetworkItemSweeper";
+        protected override Form Form => Form.Solid;
+        protected override float Speed => 0f;
+        public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_sweeper_item_kanim");
+        protected override StoragePort AddSweeper(GameObject go)
+        {
+            // Bottles lie on the floor too.
+            go.GetComponent<Storage>().storageFilters = Items.WithFluids;
+            return go.AddOrGet<ItemSweeper>();
+        }
+    }
+
     public class LiquidSweeperConfig : SweeperConfig
     {
         public const string ID = "StorageNetworkLiquidSweeper";
         protected override Form Form => Form.Liquid;
         protected override float Speed => LiquidSweeper.Speed;
         public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_sweeper_liquid_kanim");
-        protected override Sweeper AddSweeper(GameObject go) => go.AddOrGet<LiquidSweeper>();
+        protected override StoragePort AddSweeper(GameObject go) => go.AddOrGet<LiquidSweeper>();
     }
 
     public class AirPurifierConfig : SweeperConfig
@@ -161,14 +218,14 @@ namespace StorageNetwork
         protected override Form Form => Form.Gas;
         protected override float Speed => AirPurifier.Speed;
         public override BuildingDef CreateBuildingDef() => CreateDef(ID, "storagenetwork_airpurifier_kanim");
-        protected override Sweeper AddSweeper(GameObject go) => go.AddOrGet<AirPurifier>();
+        protected override StoragePort AddSweeper(GameObject go) => go.AddOrGet<AirPurifier>();
     }
 
     public abstract class SweeperConfig : FluidConfig
     {
         protected abstract Form Form { get; }
         protected abstract float Speed { get; }
-        protected abstract Sweeper AddSweeper(GameObject go);
+        protected abstract StoragePort AddSweeper(GameObject go);
 
         protected static BuildingDef CreateDef(string id, string anim)
         {

@@ -218,7 +218,8 @@ def gear(p, teeth, r, turn, colour, dark):
 MACHINES = {  # body, shade, light, trim
     'smelter': ('#7a5a50', '#5a4039', '#a8837a', '#d9a05a'), 'crusher': ('#7d7668', '#5e584c', '#aaa392', BRASS),
     'kitchen': ('#8fa39a', '#6b7d75', '#c4d3cb', '#d98a6a'), 'purifier': ('#5a7f8f', '#426070', '#8db3c2', BRASS),
-    'terrarium': ('#5f7f63', '#456049', '#93b596', BRASS)}
+    'terrarium': ('#5f7f63', '#456049', '#93b596', BRASS), 'workshop': ('#6a6490', '#4f4a6e', '#9d97c0', '#d9b25a'),
+    'generator': ('#9a7f45', '#735d31', '#cdb47a', '#c9d2d6')}
 
 def machine(p, on, kind):
     BODY, SHADE, LIGHT, TRIM = MACHINES[kind]
@@ -250,7 +251,7 @@ def work(p, kind, n):
     """Twelve steps of work behind the window; -1 is at rest."""
     go = n >= 0; turn = n if go else 0
     wave = lambda phase: math.sin((turn + phase) / 6 * math.pi)
-    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540', 'terrarium': '#22382f'}[kind], 'none', 0, 9)
+    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540', 'terrarium': '#22382f', 'workshop': '#2b2a3d', 'generator': '#2a2420'}[kind], 'none', 0, 9)
     if kind == 'smelter':
         for i, x in enumerate((-56, -28, 0, 28, 56)):
             if go:
@@ -280,6 +281,33 @@ def work(p, kind, n):
         if go:
             for i, x in enumerate((-40, 0, 38)):
                 y = -58 - ((turn + i * 4) % 12) * 1.6; p.tone(f'M{x - 11} {y:.1f} a11 9 0 1 0 22 0 a11 9 0 1 0 -22 0', '#ffffff', round(.65 - ((turn + i * 4) % 12) * .05, 2))
+    elif kind == 'generator':
+        # A rotor above the fire, with sparks at its poles.
+        for i, x in enumerate((-60, -30, 0, 30, 60)):
+            if go:
+                h = 30 + 10 * wave(i * 5); p.path(f'M{x - 15} 90 Q{x - 16} {90 - h * .6:.1f} {x} {90 - h:.1f} Q{x + 16} {90 - h * .6:.1f} {x + 15} 90 Z', ORANGE, ORANGE_D, 5)
+            else: p.path(f'M{x - 11} 88 L{x + 11} 88', 'none', '#4a4440', 9)
+        for s in (-1, 1): p.rect(-88 if s < 0 else 66, -48, 22, 62, '#b5553f' if s < 0 else '#4f7fa8', INK, 5, 4)
+        p.circle(0, -18, 54, '#5d6468', INK, 7)
+        for i in range(6):
+            a = math.radians(turn * 5 + i * 60); b = a + .55
+            p.path(f'M0 -18 L{48 * math.cos(a):.1f} {-18 + 48 * math.sin(a):.1f} A48 48 0 0 1 {48 * math.cos(b):.1f} {-18 + 48 * math.sin(b):.1f} Z', BRASS if go else '#7d7468', INK, 4)
+        p.circle(0, -18, 15, LIGHT, INK, 5)
+        if go and turn % 4 < 2:
+            for s in (-1, 1): p.path(f'M{s * 64} -34 L{s * 56} -24 L{s * 66} -14 L{s * 57} -2', 'none', '#fff3a8', 5)
+    elif kind == 'workshop':
+        # A helmet on a stand, and a welding arm going back and forth.
+        x = 34 * wave(0) if go else 46
+        p.path('M-44 84 L-30 52 L30 52 L44 84 Z', '#5d6468', INK, 6)
+        p.path('M-54 46 Q-62 -40 0 -44 Q62 -40 54 46 Q0 64 -54 46 Z', '#d6dcdf', INK, 7); p.tone('M34 -28 Q56 -6 48 42 Q38 50 26 52 Q44 10 34 -28 Z', '#98a4a9', .8)
+        p.path('M-38 24 Q-42 -20 0 -22 Q42 -20 38 24 Q0 36 -38 24 Z', '#c98a3a' if go else '#5c5548', INK, 5); p.tone('M-28 14 Q-30 -12 -6 -14 Q-20 -2 -18 16 Z', '#ffffff', .4)
+        p.path('M-90 -76 L90 -76', 'none', INK, 15); p.path('M-90 -76 L90 -76', 'none', BRASS, 6)
+        p.rect(round(x - 15, 1), -88, 30, 24, '#9aa5aa', INK, 5, 4); p.path(f'M{x:.1f} -64 L{x:.1f} -52', 'none', INK, 9)
+        if go:
+            r = 8 + turn % 3 * 3
+            for a in range(0, 360, 45):
+                u, v = math.cos(math.radians(a + turn * 15)), math.sin(math.radians(a + turn * 15)); p.path(f'M{x + u * 4:.1f} {-46 + v * 4:.1f} L{x + u * r:.1f} {-46 + v * r:.1f}', 'none', '#fff0b0', 3)
+            p.circle(round(x, 1), -46, 5, '#ffffff', CYAN, 3)
     elif kind == 'terrarium':
         # Algae swaying in the water, and oxygen on its way up.
         top = -50 + (2 * wave(0) if go else 0)
@@ -346,6 +374,25 @@ def sweeper(p, on):
     p.circle(17, -124, 47, BRASS, INK, 6); p.circle(17, -124, 36, GLASS, INK, 5)
     p.circle(72, -70, 7, GREEN if on else LAMP_OFF, INK, 4)
     for x, y in ((-40, -180), (71, -181), (-40, -68)): p.rivet(x, y)
+
+# --- item sweeper, 1 x 1: a cabinet with a claw in front that opens and shuts ---
+def itemsweeper(p, on):
+    p.rect(-62, -24, 34, 20, DARK); p.rect(28, -24, 34, 20, DARK)
+    p.poly([(-80, -180), (-66, -194), (66, -195), (81, -180), (80, -32), (67, -18), (-66, -17), (-80, -32)], BODY)
+    p.tone('M-76 -178 L-64 -190 L64 -191 L76 -178 L62 -171 L-62 -170 Z', LIGHT, .9); p.tone('M-76 -44 L76 -45 L76 -34 L65 -22 L-64 -21 L-76 -34 Z', SHADE, .9)
+    p.rect(-60, -164, 120, 112, BRASS, INK, 6, 14); p.rect(-49, -153, 98, 90, GLASS, INK, 5, 8)
+    p.circle(60, -35, 8, GREEN if on else LAMP_OFF, INK, 4); p.path('M-58 -35 L-22 -35 M-8 -35 L28 -35', 'none', INK, 6)
+    for x, y in ((-66, -178), (66, -179), (-66, -36)): p.rivet(x, y)
+
+def claw(p, step, on):
+    """Open at 0, shut around its catch at 6."""
+    shut = (1 - math.cos(step / 6 * math.pi)) / 2; w = 30 - 14 * shut; steel = '#b9c0c2' if on else '#7d878b'
+    p.path('M0 -44 L0 -22', 'none', INK, 15); p.path('M0 -44 L0 -22', 'none', BRASS, 6)
+    if on and shut > .5: p.poly([(-11, 14), (-2, 4), (11, 10), (9, 24), (-7, 26)], '#a07c5a', INK, 4)
+    for s in (-1, 1):
+        d = f'M{s * 7} -16 L{s * w:.1f} 2 L{s * (w - 9):.1f} 28'
+        p.path(d, 'none', INK, 17); p.path(d, 'none', steel, 8)
+    p.circle(0, -18, 12, ORANGE if on else LAMP_OFF, INK, 5)
 
 def slosh(p, step):
     """The water in the window: none, or a wave in one of twelve places."""
@@ -421,6 +468,62 @@ def sensor(p, state):
     p.circle(32, -104, 22, glow, INK, 6); p.circle(32, -104, 12, lamp, INK, 4)
     p.path('M14 -38 L48 -38', 'none', INK, 6)
     for x, y in ((-50, -170), (50, -171), (50, -60)): p.rivet(x, y)
+
+
+# --- battery, 2 x 2: three places for cells, filled one by one as it is upgraded, a gauge for the charge and a lamp for the signal ---
+def battery(p, on):
+    p.rect(-176, -34, 58, 32, DARK); p.rect(118, -34, 58, 32, DARK)
+    p.rect(-150, -396, 62, 32, BRASS); p.rect(20, -396, 62, 32, BRASS)
+    p.poly([(-186, -350), (-166, -374), (164, -376), (187, -350), (184, -26), (-184, -22)], '#4f6b74')
+    p.tone('M-180 -346 L-163 -368 L161 -370 L180 -348 L160 -336 L-160 -334 Z', '#8fb0b8', .9); p.tone('M-181 -66 L181 -68 L181 -30 L-181 -26 Z', '#37505a', .9)
+    p.rect(-164, -322, 258, 246, '#20292d')
+    for x in (-121, -35, 51): p.rect(x - 32, -96, 64, 14, SHADE, INK, 5, 3); p.path(f'M{x} -250 L{x} -150', 'none', '#3b474c', 6)
+    p.rect(110, -300, 58, 236, DARK)
+    for x, y in ((-170, -44), (170, -44)): p.rivet(x, y)
+    for x in (-110, -66, -22, 22): p.path(f'M{x} -48 L{x + 26} -48', 'none', INK, 7)
+
+def cell(p, glow, number):
+    """Drawn around its middle."""
+    body, dark, light = (('#c9a24a', '#8f7230', '#ecd28c'), ('#5f93b5', '#3f6a87', '#a8cee4'), ('#8a6bb0', '#614981', '#c3aae0'))[number]
+    p.rect(-14, -116, 28, 20, BRASS, INK, 6, 4); p.rect(-34, -100, 68, 200, body, INK, 7, 10)
+    p.tone('M-26 -88 L-14 -88 L-14 88 L-26 88 Z', light, .8); p.tone('M18 -90 L29 -90 L29 90 L18 90 Z', dark, .9)
+    p.circle(0, 0, 27, DARK, INK, 5)
+    p.poly([(5, -20), (-12, 4), (-1, 4), (-5, 20), (12, -5), (1, -5)], ('#5a666b', '#7fdcec', '#c8fbff')[glow], INK, 3)
+
+def signal(p, on): p.circle(0, 0, 11, GREEN if on else LAMP_OFF, INK, 5)
+
+
+# --- cooler, 1 x 1: a frosty cabinet with a fan; and the radiator, with ribs that glow ---
+def cooler(p, on):
+    p.rect(-66, -24, 34, 20, DARK); p.rect(32, -24, 34, 20, DARK)
+    p.poly([(-84, -182), (-70, -195), (70, -196), (85, -182), (84, -32), (70, -18), (-69, -17), (-84, -32)], '#6f9fc0')
+    p.tone('M-80 -180 L-68 -191 L68 -192 L80 -180 L64 -172 L-64 -171 Z', '#b9dcf0', .9); p.tone('M-80 -46 L80 -47 L80 -34 L68 -22 L-67 -21 L-80 -34 Z', '#4c7592', .9)
+    p.circle(0, -116, 58, '#d8eef8', INK, 6); p.circle(0, -116, 46, DARK, INK, 5)
+    for x, h in ((-62, 14), (-46, 22), (-30, 12), (34, 18), (50, 11)): p.poly([(x - 7, -52), (x + 7, -52), (x, -52 + h)], '#f2fbff', INK, 3)
+    p.circle(64, -34, 7, CYAN if on else LAMP_OFF, INK, 4); p.path('M-20 -36 L24 -36', 'none', INK, 6)
+
+def radiator(p, on):
+    p.rect(-74, -28, 30, 24, DARK); p.rect(44, -28, 30, 24, DARK)
+    p.rect(-88, -180, 176, 20, BRASS, INK, 6, 8); p.rect(-88, -46, 176, 20, BRASS, INK, 6, 8)
+    p.circle(72, -36, 6, '#ff8a4a' if on else LAMP_OFF, INK, 3)
+
+def ribs(p, heat):
+    """0 is cold; 1 to 4 glow more and more."""
+    colour = ('#8b9499', '#c27a5a', '#dc7a48', '#f08a3e', '#ffa648')[heat]
+    for x in (-62, -31, 0, 31, 62): p.rect(x - 11, -62, 22, 124, colour, INK, 6, 8); p.tone(f'M{x - 5} -50 L{x - 1} -50 L{x - 1} 48 L{x - 5} 48 Z', '#ffffff', .35)
+
+
+# --- monitor, 1 x 1: a screen with a curve and bars ---
+def monitor(p, state):
+    """0 is off, 1 is well and 2 is a warning."""
+    line, lamp = (('#46545a', LAMP_OFF), (CYAN, GREEN), ('#ff8a6a', '#ff6a5a'))[state]
+    p.poly([(-26, -44), (26, -44), (40, -16), (-40, -16)], DARK)
+    p.poly([(-88, -170), (-76, -184), (76, -185), (89, -170), (88, -56), (76, -42), (-76, -41), (-88, -56)], BODY)
+    p.tone('M-84 -168 L-74 -180 L74 -181 L84 -168 L72 -162 L-72 -161 Z', LIGHT, .9); p.tone('M-84 -62 L84 -63 L84 -58 L74 -46 L-73 -45 L-84 -58 Z', SHADE, .9)
+    p.rect(-74, -168, 148, 100, GLASS, INK, 6, 8)
+    for i, h in enumerate((20, 34, 26, 44, 38)): p.tone(f'M{-62 + i * 26} -76 L{-62 + i * 26} {-76 - h} L{-46 + i * 26} {-76 - h} L{-46 + i * 26} -76 Z', line, .35)
+    p.path('M-62 -106 L-36 -126 L-12 -114 L16 -146 L36 -132 L62 -152' if state < 2 else 'M-62 -152 L-36 -138 L-12 -144 L16 -116 L36 -108 L62 -88', 'none', line, 8)
+    p.circle(70, -54, 7, lamp, INK, 4); p.path('M-70 -54 L-34 -54', 'none', INK, 5)
 
 
 # --- carbon skimmer, 1 x 1: air goes in through the slats above and is washed behind the round window ---
@@ -607,6 +710,12 @@ def build_all():
     k.anim('on', [('water', 1, *window), ('body', 1, 0, -100)])
     k.anim('working_loop', *([('water', 1 + i // 4, *window), ('body', 1, 0, -100)] for i in range(48))); made.append(k)
 
+    k = whole('storagenetwork_sweeper_item', 200, 200, (art(itemsweeper, 0), art(itemsweeper, 1)), lambda on: [('claw', 0, 0, -108)],
+              lambda b: group(art(claw, 0, 1)(b), 0, -8))
+    k.symbol('claw', 90, 100, art(claw, 0, 0)(), *(art(claw, i, 1)() for i in range(12)))
+    k.anim('on', [('claw', 1, 0, -108), ('body', 1, 0, -100)])
+    k.anim('working_loop', *([('claw', 1 + i // 4, 0, -108), ('body', 1, 0, -100)] for i in range(48))); made.append(k)
+
     k = whole('storagenetwork_farmtile', 200, 200, (art(farmtile, 0), art(farmtile, 1)), lambda on: [('lamps', 0, 0, -115)],
               lambda b: group(art(airflow, 0)(b), 0, -15))
     k.symbol('lamps', 160, 20, art(airflow, None)(), *(art(airflow, i)() for i in range(3)))
@@ -628,6 +737,33 @@ def build_all():
     k = whole('storagenetwork_sensor', 200, 200, (art(sensor, 0), art(sensor, 2)), lambda on: [], lambda b: '')
     k.symbol('red', 220, 230, group(art(sensor, 1)(), 0, 100))
     k.anim('green', [('body', 1, 0, -100)]); k.anim('on', [('body', 1, 0, -100)]); k.anim('red', [('red', 0, 0, -100)]); made.append(k)
+
+    places = [('cell1', -121, -200), ('cell2', -35, -200), ('cell3', 51, -200)]
+    def cells(glow): return [('logicmeter_target', 0, 139, -330), ('meter_target', 0, 139, -182), *((name, glow, x, y) for name, x, y in places)]
+    k = whole('storagenetwork_battery', 400, 400, (art(battery, 0), art(battery, 1)), lambda on: cells(0),
+              lambda b: ''.join(group(art(cell, 1, i)(b), x, y + 200) for i, (_, x, y) in enumerate(places)) + group(art(gauge, 7)(b), 139, 18) + group(art(signal, 1)(b), 139, -130))
+    for i, (name, _, _) in enumerate(places): k.symbol(name, 90, 250, *(art(cell, g, i)() for g in range(3)))
+    k.symbol('meter_target', 50, 230, art(gauge, 0)()); k.symbol('meter_level', 50, 230, *(art(gauge, i)() for i in range(11)))
+    k.symbol('logicmeter_target', 36, 36, art(signal, 0)()); k.symbol('logicmeter_lamp', 36, 36, art(signal, 0)(), art(signal, 1)())
+    for name, glows in (('on', (0,)), ('working_pre', (1,)), ('working_loop', [1 + (i % 60 >= 40) for i in range(60)]), ('working_pst', (1,))):
+        k.anim(name, *([*cells(g), ('body', 1, 0, -200)] for g in glows))
+    k.anim('meter', *([('meter_level', i, 0, 0)] for i in range(11))); k.anim('logicmeter', *([('logicmeter_lamp', i, 0, 0)] for i in range(2))); made.append(k)
+
+    k = whole('storagenetwork_cooler', 200, 200, (art(cooler, 0), art(cooler, 1)), lambda on: [('fan', 0, 0, -116)],
+              lambda b: group(art(fan, 20, 1, CYAN)(b), 0, -16))
+    k.symbol('fan', 90, 90, art(fan, 20, 0)(), art(fan, 20, 1, CYAN)(), *(art(fan, 20 + i * 11.25, 1, CYAN)() for i in range(8)))
+    k.anim('on', [('fan', 1, 0, -116), ('body', 1, 0, -100)])
+    k.anim('working_loop', *([('fan', 2 + i // 2, 0, -116), ('body', 1, 0, -100)] for i in range(16))); made.append(k)
+
+    k = whole('storagenetwork_radiator', 200, 200, (art(radiator, 0), art(radiator, 1)), lambda on: [('ribs', 0, 0, -103)],
+              lambda b: group(art(ribs, 3)(b), 0, -3))
+    k.symbol('ribs', 170, 150, *(art(ribs, h)() for h in range(5)))
+    k.anim('on', [('ribs', 0, 0, -103), ('body', 1, 0, -100)])
+    k.anim('working_loop', *([('ribs', (1, 2, 3, 4, 4, 3, 2, 1)[i // 6], 0, -103), ('body', 1, 0, -100)] for i in range(48))); made.append(k)
+
+    k = whole('storagenetwork_monitor', 200, 200, (art(monitor, 0), art(monitor, 1)), lambda on: [], lambda b: '')
+    k.symbol('alarm', 220, 230, group(art(monitor, 2)(), 0, 100))
+    k.anim('on', [('body', 1, 0, -100)]); k.anim('alarm', *([('alarm', 0, 0, -100) if i < 18 else ('body', 0, 0, -100)] for i in range(30))); made.append(k)
 
     window = (0, -88)
     k = whole('storagenetwork_skimmer', 200, 200, (art(skimmer, 0), art(skimmer, 1)), lambda on: [('water', 0, *window)],
@@ -675,10 +811,17 @@ def preview(made, target):
         show(n, 'working_loop', 240 + i * 440, 2800, 13); show(n, 'off', 240 + i * 440, 3260); show(n, 'ui', 1950, 2520 + i * 200)
     for i, n in enumerate(('exporter_direct_liquid', 'exporter_direct_gas')): show(n, 'on', 900 + i * 200, 2240)
     show('sweeper_liquid', 'working_loop', 1700, 2240, 13); show('sweeper_liquid', 'off', 1900, 2240); show('sweeper_liquid', 'ui', 2080, 2240)
+    out.append('<rect y="3320" width="2200" height="2040" fill="#6d8078"/>')
+    for i, (a, f) in enumerate((('working_loop', 24), ('working_loop', 0), ('off', 0), ('ui', 0), ('place', 0))): show('sweeper_item', a, 200 + i * 250, 3960, f)
+    for i, a in enumerate(('on', 'alarm', 'off', 'ui', 'place')): show('monitor', a, 200 + i * 250, 4260, 0)
+    for j, kind in enumerate(('cooler', 'radiator')):
+        for i, (a, f) in enumerate((('working_loop', 15), ('on', 0), ('off', 0), ('ui', 0), ('place', 0))): show(kind, a, 200 + i * 250, 4520 + j * 260, f)
+    for i, (a, f) in enumerate((('working_loop', 45), ('on', 0), ('ui', 0), ('place', 0))): show('battery', a, 300 + i * 450, 5280, f, 7 if a == 'working_loop' else None)
+    for i, (a, f) in enumerate((('working_loop', 8), ('off', 0), ('ui', 0), ('place', 0))): show('generator', a, 1400 + i % 2 * 440, 3560 + i // 2 * 420, f)
     show('airpurifier', 'working_loop', 300, 3500, 5); show('airpurifier', 'off', 550, 3500); show('airpurifier', 'ui', 800, 3500); show('airpurifier', 'place', 1050, 3500); show('deodorizer', 'on', 1300, 3500)
     show('external', 'on', 1300, 2240); show('external', 'off', 1500, 2240)
     show('smelter', 'place', 1950, 3500)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1780" viewBox="0 0 2200 3560">{"".join(out)}</svg>', 1100, 1780, target)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="2670" viewBox="0 0 2200 5340">{"".join(out)}</svg>', 1100, 2670, target)
 
 
 if __name__ == '__main__':
