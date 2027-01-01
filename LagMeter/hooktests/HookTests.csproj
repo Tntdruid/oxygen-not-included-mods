@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The game's Harmony is made for .NET Framework, so its tests run there, with the libraries that come with Windows. -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+    <NoCompilerStandardLib>true</NoCompilerStandardLib>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <Framework>C:\Windows\Microsoft.NET\Framework64\v4.0.30319</Framework>
+    <FrameworkPathOverride>$(Framework)</FrameworkPathOverride>
+    <GameManaged Condition="'$(GameManaged)' == ''">C:\Games\Steam\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed</GameManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\src\Core.cs;..\src\Hooks.cs" />
+    <Reference Include="$(Framework)\mscorlib.dll;$(Framework)\System.dll;$(Framework)\System.Core.dll"><Private>false</Private></Reference>
+    <Reference Include="$(GameManaged)\0Harmony.dll"><Private>true</Private></Reference>
+  </ItemGroup>
+</Project>
