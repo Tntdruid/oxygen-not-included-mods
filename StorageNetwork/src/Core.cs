@@ -453,6 +453,14 @@ namespace StorageNetwork
         /// </summary>
         public static float Spendable(float stored, float most, bool saving) => saving ? 0f : Math.Min(stored, most);
 
+        /// <summary>Which of these masses fill a pipe. When none does, all there is will have to do.</summary>
+        public static List<int> FullLoads(IList<float> masses, float load)
+        {
+            List<int> some = Enumerable.Range(0, masses.Count).Where(i => masses[i] > Epsilon).ToList();
+            List<int> full = some.FindAll(i => masses[i] >= load - Epsilon);
+            return full.Count > 0 ? full : some;
+        }
+
         /// <summary>What each battery gets of a budget. The emptiest is filled first, since it is the next to run out.</summary>
         public static float[] ShareCharge(IList<float> charges, float capacity, float budget)
         {

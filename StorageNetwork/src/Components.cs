@@ -1089,6 +1089,16 @@ namespace StorageNetwork
         /// <summary>What it brings.</summary>
         protected virtual HashSet<Tag> Goods => Accepted;
 
+        /// <summary>What a pipe carries at a time. The buffer has room for two of each kind.</summary>
+        protected float Load { get; private set; }
+
+        /// <summary>Small remains wait until there is enough for a full pipe, since only one kind goes out at a time.</summary>
+        protected List<Tag> Ready(IEnumerable<Tag> goods)
+        {
+            List<Tag> tags = goods.ToList();
+            return Network.FullLoads(tags.ConvertAll(tag => Storage.GetMassAvailable(tag)), Load).ConvertAll(i => tags[i]);
+        }
+
         protected override string Idle => reserve > 0f && Group != null && Surplus(Group.DrivesFor(Form)).Count == 0 ? ModStrings.NoSurplus : ModStrings.PipeFull;
         protected override bool NeedsBuilding => false;
         protected override string DescribeTarget() => reserve > 0f
@@ -1097,6 +1107,7 @@ namespace StorageNetwork
         protected override void OnSpawn()
         {
             output = GetComponent<ConduitDispenser>();
+            Load = GetComponent<Building>().Def.BuildingComplete.GetComponent<Storage>().capacityKg / 2f;
             base.OnSpawn();
             GetComponent<TreeFilterable>().OnFilterChanged += tags => LimitOutput();
             Subscribe((int)GameHashes.CopySettings, OnCopySettings);
@@ -1127,7 +1138,7 @@ namespace StorageNetwork
         {
             if (output == null) return;
             var elements = new List<SimHashes>();
-            foreach (Tag tag in Accepted)
+            foreach (Tag tag in Ready(Accepted))
             {
                 Element element = ElementLoader.GetElement(tag);
                 if (element != null) elements.Add(element.id);
@@ -1148,8 +1159,10 @@ namespace StorageNetwork
             List<IDrive> drives = Group.DrivesFor(Form);
             HashSet<Tag> surplus = Surplus(drives);
             int kinds = Machine.Stocked(drives, surplus).Count;
-            // Several liquids or gases share the buffer, so they also share the pipe.
-            if (kinds > 0) Machine.CollectRefills(Storage, surplus, Storage.capacityKg / kinds, drives, wishes);
+            // The kinds take turns in the pipe, so there must be a full load of each.
+            Storage.capacityKg = 2f * Load * Mathf.Max(1, kinds);
+            LimitOutput();
+            if (kinds > 0) Machine.CollectRefills(Storage, surplus, 2f * Load, drives, wishes);
             return wishes;
         }
     }
@@ -1257,9 +1270,9 @@ namespace StorageNetwork
                 Storage.AddElement(taken.element, taken.mass, taken.temperature, taken.diseaseIdx, taken.diseaseCount, do_disease_transfer: false);
                 left = flow.GetContents(Cell);
             }
-            float room = Storage.capacityKg / 2f - left.mass;
+            float room = Load - left.mass;
             if (room <= Network.Epsilon || !Online) return;
-            List<Tag> ready = goods.Where(tag => Storage.GetMassAvailable(tag) > Network.Epsilon).OrderBy(tag => tag.GetHash()).ToList();
+            List<Tag> ready = Ready(goods).OrderBy(tag => tag.GetHash()).ToList();
             last = Network.Next(ready.Select(tag => tag.GetHash()).ToList(), last);
             foreach (Tag tag in ready)
             {

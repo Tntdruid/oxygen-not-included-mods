@@ -155,6 +155,21 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a kept suit without a dock does not hold up another", SuitPlan.Next(new[] { null, "Jet", "Atmo" }, 2, new[] { full, other }, 2, out suit, out dock) && suit == 2 && dock == 1);
 }
 {
+    Check("only full loads go into the pipe when there are any", Network.FullLoads(new float[] { 2, 0.2f, 1, 0 }, 1).SequenceEqual(new[] { 0, 2 }));
+    Check("and otherwise what there is", Network.FullLoads(new float[] { 0.3f, 0, 0.2f }, 1).SequenceEqual(new[] { 0, 2 }));
+    // Three gases and one that only trickles in, as the exporter and the pipe handle them each second.
+    var held = new float[4]; float sent = 0; int turn = 0;
+    for (int second = 0; second < 100; second++)
+    {
+        for (int i = 0; i < 4; i++) held[i] += i == 3 ? 0.1f : Network.Refill(held[i], 2, 1);
+        List<int> ready = Network.FullLoads(held, 1);
+        int next = ready[turn++ % ready.Count];
+        float load = Math.Min(1, held[next]);
+        held[next] -= load; sent += load;
+    }
+    Check("several gases fill the pipe as well as one", sent > 99.5f);
+}
+{
     Check("an upgrade needs no duplicants when the drives have the materials", Network.ToBring(400, 0, 400) == 0 && Network.ToBring(400, 300, 100) == 0);
     Check("and otherwise they bring all that is still missing", Network.ToBring(400, 0, 399) == 400 && Network.ToBring(400, 300, 50) == 100);
     Check("and nothing when they have brought it all", Network.ToBring(400, 400, 0) == 0);

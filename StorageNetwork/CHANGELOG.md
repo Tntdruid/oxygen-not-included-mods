@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1 (2027-01-01)
+
+- Fixed: the Liquid and Gas Exporter, and the direct ones, fill the pipe also when several kinds are chosen. The kinds shared one small buffer, so three gases gave 667 g/s and not 1 kg/s, and a gas there was little of slowed down the others.
+
 ## 0.15.0 (2027-01-01)
 
 - New: the Suit Return picks up jet suits and other suits that duplicants drop near their docks, and puts them in a free dock. Suits too many are kept until there is room. With a Storage Cable, worn suits are repaired in a Network Workshop and put back.
