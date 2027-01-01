@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1 (2027-01-01)
+
+- The window of the Network Monitor and the titles of sliders now only use parts of Unity that the game uses itself. Others can be missing in the game of some players, which then gives the error "Method not found".
+
 ## 0.12.0 (2027-01-01)
 
 - New building: Network Item Sweeper. Picks up the items you choose that lie loose up to 4 tiles away, also bottles, and puts them straight into the drives.

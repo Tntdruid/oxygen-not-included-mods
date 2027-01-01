@@ -13,6 +13,7 @@ namespace StorageNetwork
         private const string Key = "Tntdruid.StorageNetwork.Monitor.";
         private const int Lines = 18, Notch = 3;
         private const float Width = 500f, TitleHeight = 24f, HeadHeight = 22f, LineHeight = 22f, Edge = 4f, Interval = 1f;
+        private const float IconX = 26f, IconY = 2f, IconSize = 18f;
         private const float Height = TitleHeight + HeadHeight + Lines * LineHeight + Edge;
         private static readonly Color32 Back = new Color32(48, 52, 67, 255), Bar = new Color32(127, 61, 94, 255), Dark = new Color32(90, 43, 66, 255),
             Head = new Color32(62, 67, 87, 255), Even = new Color32(54, 59, 76, 255), Box = new Color32(30, 33, 43, 255), Bell = new Color32(255, 176, 60, 255),
@@ -32,6 +33,7 @@ namespace StorageNetwork
 
         private readonly List<Line> lines = new List<Line>();
         private readonly Dictionary<Order, TextMeshProUGUI> heads = new Dictionary<Order, TextMeshProUGUI>();
+        private readonly Dictionary<TextMeshProUGUI, string> written = new Dictionary<TextMeshProUGUI, string>();
         private RectTransform window, thumb;
         private TextMeshProUGUI title;
         private CanvasGroup group;
@@ -101,8 +103,35 @@ namespace StorageNetwork
             label.color = White;
             label.raycastTarget = false;
             label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.overflowMode = TextOverflowModes.Ellipsis;
             return label;
+        }
+
+        /// <summary>
+        /// Writes the text, and ends it with dots when it is too long. The text can do that itself, but the game does not use it,
+        /// and then it can be missing in the game of some players.
+        /// </summary>
+        private void Write(TextMeshProUGUI label, string text)
+        {
+            if (written.TryGetValue(label, out string before) && before == text) return;
+            written[label] = text;
+            float width = label.rectTransform.sizeDelta.x;
+            if (Fits(text)) return;
+            int fits = 0, over = text.Length;
+            while (over - fits > 1)
+            {
+                int middle = (fits + over) / 2;
+                if (Fits(Shortened(middle))) fits = middle;
+                else over = middle;
+            }
+            label.text = Shortened(fits);
+
+            string Shortened(int length) => text.Substring(0, length) + "...";
+
+            bool Fits(string part)
+            {
+                label.text = part;
+                return label.GetPreferredValues().x <= width;
+            }
         }
 
         private void Build()
@@ -156,14 +185,13 @@ namespace StorageNetwork
             {
                 Root = back.gameObject,
                 Warn = Block(root, 8f, 4f, 14f, 14f, Box),
-                Icon = Block(root, 26f, 2f, 18f, 18f, Color.white),
+                Icon = Block(root, IconX, IconY, IconSize, IconSize, Color.white),
                 Name = Label(root, 48f, 0f, 172f, LineHeight, TextAlignmentOptions.Left),
                 Stock = Label(root, 222f, 0f, 88f, LineHeight, TextAlignmentOptions.Right),
                 Change = Label(root, 312f, 0f, 88f, LineHeight, TextAlignmentOptions.Right),
                 Left = Label(root, 402f, 0f, 84f, LineHeight, TextAlignmentOptions.Right)
             };
             line.Warn.raycastTarget = line.Icon.raycastTarget = false;
-            line.Icon.preserveAspect = true;
             back.GetComponent<Button>().onClick.AddListener(() =>
             {
                 if (monitor == null) return;
@@ -211,7 +239,8 @@ namespace StorageNetwork
         private void LateUpdate()
         {
             bool visible = monitor != null && !DebugHandler.HideUI && Game.Instance != null && (ManagementMenu.Instance == null || !ManagementMenu.Instance.IsFullscreenUIActive());
-            if (group.blocksRaycasts != visible || group.alpha != (visible ? 1f : 0f))
+            // Whether it takes the mouse always follows the alpha.
+            if (group.alpha != (visible ? 1f : 0f))
             {
                 group.alpha = visible ? 1f : 0f;
                 group.blocksRaycasts = visible;
@@ -239,7 +268,7 @@ namespace StorageNetwork
             Head(Order.Stock, ModStrings.ColumnStock);
             Head(Order.Change, ModStrings.ColumnChange);
             Head(Order.Left, ModStrings.ColumnLeft);
-            title.text = monitor.Counts ? string.Format(ModStrings.MonitorTitle, kinds.Count) : ModStrings.MonitorOffline;
+            Write(title, monitor.Counts ? string.Format(ModStrings.MonitorTitle, kinds.Count) : ModStrings.MonitorOffline);
 
             void Head(Order column, string text)
             {
@@ -278,19 +307,23 @@ namespace StorageNetwork
                 if (line.Icon.enabled)
                 {
                     line.Icon.sprite = picture.first;
+                    // As large as there is room for, in its own shape.
+                    Vector2 shape = picture.first.rect.size;
+                    float longest = Mathf.Max(shape.x, shape.y);
+                    if (longest > 0f) Place(line.Icon.rectTransform, IconX, IconY, IconSize * shape.x / longest, IconSize * shape.y / longest);
                     line.Icon.color = picture.second;
                 }
             }
-            line.Name.text = monitor.Title(tag);
+            Write(line.Name, monitor.Title(tag));
             float amount = monitor.Amount(tag);
             float? change = monitor.Change(tag), left = monitor.Left(tag);
             bool low = monitor.Low(tag), still = !change.HasValue || Mathf.Abs(change.Value) < 0.01f;
             line.Warn.color = monitor.Warns(tag) ? Bell : Box;
             line.Name.color = low ? Bad : White;
-            line.Stock.text = NetworkMonitor.Format(tag, amount);
-            line.Change.text = !change.HasValue ? "..." : still ? "-" : (change.Value > 0f ? "+" : "-") + NetworkMonitor.Format(tag, Mathf.Abs(change.Value));
+            Write(line.Stock, NetworkMonitor.Format(tag, amount));
+            Write(line.Change, !change.HasValue ? "..." : still ? "-" : (change.Value > 0f ? "+" : "-") + NetworkMonitor.Format(tag, Mathf.Abs(change.Value)));
             line.Change.color = still ? Grey : change.Value > 0f ? Good : Bad;
-            line.Left.text = amount <= Network.Epsilon ? ModStrings.UsedUp : !left.HasValue ? "-" : NetworkMonitor.Lasts(tag, left.Value);
+            Write(line.Left, amount <= Network.Epsilon ? ModStrings.UsedUp : !left.HasValue ? "-" : NetworkMonitor.Lasts(tag, left.Value));
             line.Left.color = low || amount <= Network.Epsilon ? Bad : left.HasValue ? White : Grey;
         }
 

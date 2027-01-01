@@ -1337,11 +1337,33 @@ namespace StorageNetwork
             rect.localScale = Vector3.one;
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.fontSizeMax = label.fontSize;
-            label.fontSizeMin = 8f;
-            label.enableAutoSizing = true;
             label.raycastTarget = false;
+            label.gameObject.AddComponent<TitleFit>().Label = label;
             return label;
+        }
+    }
+
+    /// <summary>
+    /// Makes the letters smaller until the title fits. The text can do that itself, but the game does not use it, and then it can
+    /// be missing in the game of some players.
+    /// </summary>
+    public sealed class TitleFit : MonoBehaviour
+    {
+        /// <summary>The largest is the size of the label that the title is a copy of.</summary>
+        private const float Largest = 12f, Smallest = 8f;
+        public LocText Label;
+        private string text;
+        private float width;
+
+        private void LateUpdate()
+        {
+            float room = Label.rectTransform.rect.width;
+            if (room == width && Label.text == text) return;
+            width = room;
+            text = Label.text;
+            Label.fontSize = Largest;
+            float needed = Label.GetPreferredValues().x;
+            if (needed > room) Label.fontSize = Mathf.Max(Smallest, Largest * room / needed);
         }
     }
 
