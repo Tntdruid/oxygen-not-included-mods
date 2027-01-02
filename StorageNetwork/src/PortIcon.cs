@@ -6,6 +6,7 @@ namespace StorageNetwork
     /// <summary>
     /// Shows where a building meets the cable, with the game's own port icon in the Conveyor Overlay.
     /// Every cell of the building can take the cable, so the icon moves to the cell where the cable runs.
+    /// Without one it is grey, unless a building next to it shares its connection.
     /// </summary>
     public static class PortIcon
     {
@@ -60,7 +61,7 @@ namespace StorageNetwork
             for (int i = 0; i < cells.Length; i++) cells[i] = Grid.OffsetCell(cell, building.Def.PlacementOffsets[i]);
             int port = Network.PortCell(cells, PortIcon.HasCable);
             if (port >= 0) cell = port;
-            else tint = Color.gray;
+            else if (StorageWorld.Attach().FindNear(cells) == null) tint = Color.gray;
         }
     }
 }

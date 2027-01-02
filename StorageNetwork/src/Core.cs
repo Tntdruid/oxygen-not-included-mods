@@ -313,6 +313,9 @@ namespace StorageNetwork
         private readonly Dictionary<IDevice, Group> groupOf = new Dictionary<IDevice, Group>();
         private readonly Dictionary<int, Group> groupAt = new Dictionary<int, Group>();
         private readonly List<Group> groups = new List<Group>();
+        /// <summary>Connected buildings by cell, with or without a cable in it.</summary>
+        private readonly Dictionary<int, Group> coveredBy = new Dictionary<int, Group>();
+        private readonly HashSet<IDevice> beside = new HashSet<IDevice>();
         private bool dirty;
         private int turn;
 
@@ -338,6 +341,24 @@ namespace StorageNetwork
             return groupAt.TryGetValue(cell, out Group group) ? group : null;
         }
 
+        /// <summary>The network a building in these cells is on, or would be on: through a cable in them, or else through a building it touches.</summary>
+        public Group FindNear(int[] cells)
+        {
+            Rebuild();
+            foreach (int cell in cells) if (groupAt.TryGetValue(cell, out Group group)) return group;
+            foreach (int cell in cells) if (coveredBy.TryGetValue(cell, out Group group)) return group;
+            foreach (int cell in cells)
+                foreach (int next in neighbours(cell)) if (coveredBy.TryGetValue(next, out Group group)) return group;
+            return null;
+        }
+
+        /// <summary>Whether it has no cable itself, and is connected through a building it touches.</summary>
+        public bool IsBeside(IDevice device)
+        {
+            Rebuild();
+            return beside.Contains(device);
+        }
+
         private void Rebuild()
         {
             if (!dirty) return;
@@ -345,6 +366,8 @@ namespace StorageNetwork
             groups.Clear();
             groupOf.Clear();
             groupAt.Clear();
+            coveredBy.Clear();
+            beside.Clear();
 
             // A building across two cables joins them, so it is a link just like a neighbouring cable.
             var devicesAt = new Dictionary<int, List<IDevice>>();
@@ -356,13 +379,10 @@ namespace StorageNetwork
                     list.Add(device);
                 }
 
-            ILookup<int, ILink> channels = devices.OfType<ILink>().Where(link => link.Powered).ToLookup(link => link.Channel);
-
             foreach (int start in cables)
             {
                 if (groupAt.ContainsKey(start)) continue;
-                var group = new Group(-2 - groups.Count);
-                groups.Add(group);
+                var group = new Group(0);
                 var queue = new Queue<int>();
                 void Visit(int cell)
                 {
@@ -380,12 +400,11 @@ namespace StorageNetwork
                     {
                         groupOf[device] = group;
                         foreach (int other in device.Cells) Visit(other);
-                        if (!(device is ILink link) || !link.Powered) continue;
-                        foreach (ILink far in channels[link.Channel])
-                            foreach (int other in far.Cells) Visit(other);
                     }
                 }
             }
+            ShareWithNeighbours();
+            JoinLinks();
             // In the order they were built, so the result does not depend on the shape of the cable.
             foreach (IDevice device in devices)
             {
@@ -394,6 +413,79 @@ namespace StorageNetwork
                 if (device is IDrive drive) group.Drives.Add(drive);
                 if (device is IPort port) group.Ports.Add(port);
                 if (device is ILink link) group.Links.Add(link);
+            }
+        }
+
+        /// <summary>A building without a cable joins the nearest one it can reach through buildings that touch. Cables of two networks are never joined this way.</summary>
+        private void ShareWithNeighbours()
+        {
+            var without = new Dictionary<int, List<IDevice>>();
+            var queue = new Queue<IDevice>();
+            foreach (IDevice device in devices)
+            {
+                if (groupOf.ContainsKey(device)) { queue.Enqueue(device); continue; }
+                foreach (int cell in device.Cells)
+                {
+                    if (!without.TryGetValue(cell, out List<IDevice> list)) without[cell] = list = new List<IDevice>();
+                    list.Add(device);
+                }
+            }
+            while (queue.Count > 0)
+            {
+                IDevice device = queue.Dequeue();
+                Group group = groupOf[device];
+                void Share(int cell)
+                {
+                    if (!without.TryGetValue(cell, out List<IDevice> here)) return;
+                    foreach (IDevice other in here)
+                    {
+                        if (groupOf.ContainsKey(other)) continue;
+                        groupOf[other] = group;
+                        beside.Add(other);
+                        queue.Enqueue(other);
+                    }
+                }
+                foreach (int cell in device.Cells)
+                {
+                    Share(cell);
+                    foreach (int next in neighbours(cell)) Share(next);
+                }
+            }
+        }
+
+        /// <summary>Makes one network of those with powered links on the same channel, and numbers what is left.</summary>
+        private void JoinLinks()
+        {
+            var into = new Dictionary<Group, Group>();
+            Group Final(Group group)
+            {
+                while (into.TryGetValue(group, out Group next)) group = next;
+                return group;
+            }
+            foreach (IGrouping<int, ILink> channel in devices.OfType<ILink>().Where(link => link.Powered && groupOf.ContainsKey(link)).GroupBy(link => link.Channel))
+            {
+                Group first = Final(groupOf[channel.First()]);
+                foreach (ILink link in channel)
+                {
+                    Group other = Final(groupOf[link]);
+                    if (other != first) into[other] = first;
+                }
+            }
+            var final = new Dictionary<Group, Group>();
+            Group Numbered(Group group)
+            {
+                group = Final(group);
+                if (final.TryGetValue(group, out Group made)) return made;
+                made = new Group(-2 - groups.Count);
+                groups.Add(made);
+                return final[group] = made;
+            }
+            foreach (int cell in groupAt.Keys.ToList()) groupAt[cell] = Numbered(groupAt[cell]);
+            foreach (IDevice device in devices)
+            {
+                if (!groupOf.TryGetValue(device, out Group group)) continue;
+                groupOf[device] = group = Numbered(group);
+                foreach (int cell in device.Cells) if (!coveredBy.ContainsKey(cell)) coveredBy[cell] = group;
             }
         }
 

@@ -308,6 +308,38 @@ Check("nothing is taken without power left", Network.HeatOut(300f, 250f, 10f, -1
     Check("a link without cable joins nothing", net.Find(loose) == null && net.FindAt(0) != net.FindAt(10));
 }
 {
+    // Cables at 0 and 20 only; the buildings stand at 0-3 and 17-20.
+    var net = new Network(cell => new[] { cell - 1, cell + 1 });
+    net.AddCable(0); net.AddCable(20);
+    var power = new Controller(0); var drive = new Drive(1000, 1, 2); var from = new Importer(3); from.Pile[Coal] = 500;
+    foreach (IDevice d in new IDevice[] { from, drive, power }) net.Add(d);
+    net.Step();
+    Check("buildings that touch share the cable", Near(drive.Total, 50) && net.Find(from) == net.FindAt(0) && net.IsBeside(from) && net.IsBeside(drive) && !net.IsBeside(power));
+    Check("a new building there would be connected", net.FindNear(new[] { 4 }) == net.FindAt(0) && net.FindNear(new[] { 5 }) == null);
+    var far = new Importer(5); net.Add(far); net.Step();
+    Check("a gap needs a cable", net.Find(far) == null && far.State == PortState.NoCable);
+    net.Remove(drive); net.Step();
+    Check("without the one between, the far one is cut off", net.Find(from) == null && from.State == PortState.NoCable);
+}
+{
+    var net = new Network(cell => new[] { cell - 1, cell + 1 });
+    net.AddCable(0); net.AddCable(3);
+    var left = new Controller(0, 1); var right = new Controller(2, 3);
+    net.Add(left); net.Add(right);
+    Check("two cabled networks that touch stay apart", net.Find(left) != net.Find(right) && net.Find(left).Id != net.Find(right).Id);
+    net.RemoveCable(3);
+    Check("until one loses its cable", net.Find(left) == net.Find(right));
+}
+{
+    var net = new Network(cell => new[] { cell - 1, cell + 1 });
+    net.AddCable(0); net.AddCable(10);
+    var home = new Link(1); var away = new Link(11);
+    foreach (IDevice d in new IDevice[] { new Controller(0), home, new Importer(10), away }) net.Add(d);
+    Check("links without a cable of their own join two bases", net.FindAt(0) == net.FindAt(10) && net.FindAt(0).Links.Count == 2);
+    away.Powered = false; net.Changed();
+    Check("and part them without power", net.FindAt(0) != net.FindAt(10) && net.Find(away) == net.FindAt(10));
+}
+{
     var net = Line(5);
     var drive = new Drive(1000, 0); var from = new Importer(4); from.Pile[Coal] = 500;
     var lonely = new Importer(9);

@@ -215,13 +215,13 @@ namespace StorageNetwork
 
         public static void AddTo(GameObject go, string next) => AddTo<DockUpgrade>(go, next);
 
-        /// <summary>It is not a part of the network yet, but a cable may run through it.</summary>
+        /// <summary>It is not a part of the network yet, but a cable may run through it, or it touches a building that is.</summary>
         protected override Group Around
         {
             get
             {
                 Network net = StorageWorld.Attach();
-                return GetComponent<Building>().PlacementCells.Select(net.FindAt).FirstOrDefault(group => group != null);
+                return net.FindNear(GetComponent<Building>().PlacementCells);
             }
         }
 

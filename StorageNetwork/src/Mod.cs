@@ -14,7 +14,8 @@ namespace StorageNetwork
 
     public static class ModStrings
     {
-        public const string NoCable = "No Storage Cable in this building";
+        public const string NoCable = "No Storage Cable in this building or one it touches";
+        public const string Beside = "Connected through a building it touches";
         public const string Offline = "Offline: no powered controller";
         public const string Online = "Storage Network: online";
         public const string NoDeliveries = "No duplicant deliveries (none chosen)";
@@ -269,7 +270,7 @@ namespace StorageNetwork
         public const string CollectEggsTooltip = "Put the eggs that lie in this room into the Disk Drives. They do not hatch there, and after some 10 cycles an egg becomes Raw Egg and Egg Shell. Eggs in incubators are left alone.";
         public const string LeaveEggs = "Leave Eggs";
         public const string LeaveEggsTooltip = "Leave the eggs in this room to hatch.";
-        public const string UpgradeDockTooltip = "Turns it into a {0} where it stands, without pipes and wires. Costs {1}, from the drives when a Storage Cable runs through it, or else brought by duplicants. The suit in it stays, and it gives back what it was made of.";
+        public const string UpgradeDockTooltip = "Turns it into a {0} where it stands, without pipes and wires. Costs {1}, from the drives when it has a Storage Cable or touches a connected building, or else brought by duplicants. The suit in it stays, and it gives back what it was made of.";
         public const string StopUpgradeDockTooltip = "Keep the dock it is. What was already brought falls out.";
         public const string PurifyRecipe = "Filters Polluted Water into Water. Leaves some Polluted Dirt.";
         public const string OilRecipe = "Pumps Water into the reservoir, which gives Crude Oil and some Natural Gas.";
@@ -1027,7 +1028,7 @@ namespace StorageNetwork
             ModStrings.AddBuilding(CableConfig.ID, "Storage Cable",
                 "Solid rock, squeezed through a wire. Do not ask how.",
                 "Joins the buildings of a Storage Network. Shares a cell with buildings, pipes and wires; "
-                + "a building is connected when a cable runs through one of its cells.");
+                + "a building is connected when a cable runs through one of its cells. Network buildings that touch share the connection, so a row of them needs only one cable.");
             ModStrings.AddBuilding(DiskDriveConfig.ID, "Disk Drive",
                 "A hundred tonnes of dirt, neatly filed.",
                 "Stores 100 t of solid items for a Storage Network. Duplicants can take items out of it, and deliver the items chosen in its filter. Higher priority is filled first and emptied last.");

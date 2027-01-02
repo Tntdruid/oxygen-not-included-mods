@@ -130,7 +130,7 @@ namespace StorageNetwork
             net.Add(this);
             if (status == null)
                 status = new StatusItem("StorageNetworkDevice", "", "", "", StatusItem.IconType.Info, NotificationType.Neutral,
-                    false, OverlayModes.None.ID, 129022, false, (text, data) => Network.Wrap(((NetworkDevice)data).Describe(), StatusWidth));
+                    false, OverlayModes.None.ID, 129022, false, (text, data) => Network.Wrap(((NetworkDevice)data).DescribeAll(), StatusWidth));
             GetComponent<KSelectable>().AddStatusItem(status, this);
             Render1000ms(0f);
         }
@@ -167,6 +167,7 @@ namespace StorageNetwork
         /// <summary>Characters that fit on a status line.</summary>
         private const int StatusWidth = 38;
         protected abstract string Describe();
+        private string DescribeAll() => Describe() + (net != null && net.IsBeside(this) ? "\n" + ModStrings.Beside : "");
     }
 
     public class StorageController : NetworkDevice, IController

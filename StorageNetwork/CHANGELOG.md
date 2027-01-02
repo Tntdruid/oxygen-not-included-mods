@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0 (2027-01-02)
+
+- New: network buildings that touch share the connection, so a row of drives needs a cable in only one of them. The status says so, and the port icon is blue. Two buildings with a cable each keep their own networks.
+
 ## 0.20.2 (2027-01-02)
 
 - Changed: the network's machines no longer show floating text ("Delivered: 17.8 kg Oxygen") each time they finish something.
