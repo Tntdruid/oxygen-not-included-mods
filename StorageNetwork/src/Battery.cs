@@ -151,7 +151,7 @@ namespace StorageNetwork
             string text = string.Format(ModStrings.BatterySize, size + 1, Sizes.Length, GameUtil.GetFormattedJoules(Capacity));
             if (upgrading && Next != null)
                 text += "\n" + string.Format(ModStrings.Upgrading, GameUtil.GetFormattedMass(Next.Mass - Lacks), GameUtil.GetFormattedMass(Next.Mass), NetworkMonitor.NameOf(Next.Material))
-                    + "\n" + (errand == null ? ModStrings.PartsFromNetwork : ModStrings.PartsFromDuplicants);
+                    + "\n" + (errand == null ? ModStrings.PartsFromNetwork : Group == null ? ModStrings.PartsWithoutNetwork : ModStrings.PartsFromDuplicants);
             return text + "\n" + (Group == null ? ModStrings.BatteryAlone : Online ? ModStrings.Online : ModStrings.Offline);
         }
     }

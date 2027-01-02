@@ -259,7 +259,8 @@ MACHINES = {  # body, shade, light, trim
     'terrarium': ('#5f7f63', '#456049', '#93b596', BRASS), 'workshop': ('#6a6490', '#4f4a6e', '#9d97c0', '#d9b25a'),
     'generator': ('#9a7f45', '#735d31', '#cdb47a', '#c9d2d6'),
     'press': ('#8a6a7c', '#684e5d', '#bd9db0', BRASS),
-    'refinery': ('#6f5f4a', '#524534', '#a39078', '#d98f3f'), 'electrolyzer': ('#4f7f94', '#395f70', '#86b7ca', '#c9d2d6')}
+    'refinery': ('#6f5f4a', '#524534', '#a39078', '#d98f3f'), 'electrolyzer': ('#4f7f94', '#395f70', '#86b7ca', '#c9d2d6'),
+    'fossilminer': ('#8a7f6d', '#675e50', '#bdb19c', '#7fd0d8')}
 
 def machine(p, on, kind):
     BODY, SHADE, LIGHT, TRIM = MACHINES[kind]
@@ -291,7 +292,7 @@ def work(p, kind, n):
     """Twelve steps of work behind the window; -1 is at rest."""
     go = n >= 0; turn = n if go else 0
     wave = lambda phase: math.sin((turn + phase) / 6 * math.pi)
-    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540', 'terrarium': '#22382f', 'workshop': '#2b2a3d', 'generator': '#2a2420', 'press': '#2c2430', 'refinery': '#2b231c', 'electrolyzer': '#1c3340'}[kind], 'none', 0, 9)
+    p.rect(-93, -93, 186, 186, {'smelter': '#3a1d17' if go else '#231f22', 'crusher': '#2a2823', 'kitchen': '#33403c', 'purifier': '#1f3540', 'terrarium': '#22382f', 'workshop': '#2b2a3d', 'generator': '#2a2420', 'press': '#2c2430', 'refinery': '#2b231c', 'electrolyzer': '#1c3340', 'fossilminer': '#2e2833'}[kind], 'none', 0, 9)
     if kind == 'smelter':
         for i, x in enumerate((-56, -28, 0, 28, 56)):
             if go:
@@ -365,6 +366,24 @@ def work(p, kind, n):
         p.tone(f'M24 {top:.1f} Q38 {top - 5:.1f} 52 {top:.1f} T80 {top:.1f} L80 70 Q80 78 72 78 L32 78 Q24 78 24 70 Z', '#e0a13c' if go else '#a87f42')
         if go:
             y = -28 + (turn % 6) * 9; p.path(f'M52 {y - 8} Q60 {y + 4} 52 {y + 7} Q44 {y + 4} 52 {y - 8} Z', '#e0a13c', INK, 3)
+    elif kind == 'fossilminer':
+        # A diamond drill goes down beside a bone in the rock, and chips fly.
+        p.path('M-91 90 L-91 24 L-58 10 L-22 22 L14 6 L56 18 L91 8 L91 90 Z', '#a08f7c', INK, 6); p.tone('M-88 88 L-88 62 L-30 70 L30 60 L88 68 L88 88 Z', '#75675a', .8)
+        bone = '#f1e6cf' if go else '#c9bea8'
+        p.path('M-62 58 L-18 42', 'none', INK, 21)
+        for x, y in ((-68, 50), (-62, 67), (-18, 32), (-11, 49)): p.circle(x, y, 10, bone, INK, 5)
+        p.path('M-62 58 L-18 42', 'none', bone, 12)
+        for x, y in ((-68, 50), (-62, 67), (-18, 32), (-11, 49)): p.circle(x, y, 7, bone, bone, 1)
+        down = 8 + 6 * wave(0) if go else -12
+        p.rect(18, -92, 52, round(46 + down, 1), '#8b979b', INK, 6, 4); p.tone(f'M54 -88 L66 -88 L66 {-52 + down:.1f} L54 {-52 + down:.1f} Z', '#5d6468', .8)
+        p.rect(10, round(-50 + down, 1), 68, 18, BRASS if go else '#8d8474', INK, 6, 4)
+        p.poly([(18, round(-32 + down, 1)), (70, round(-32 + down, 1)), (44, round(34 + down, 1))], '#a8f0f4' if go else '#7f9a9e', INK, 6)
+        for i in range(3):
+            k = ((turn * 2 + i * 8) % 24) / 24; w = 26 * (1 - k); y = -32 + down + 66 * k
+            p.path(f'M{44 - w:.1f} {y:.1f} L{44 + w * .8:.1f} {y + 7:.1f}', 'none', INK, 4)
+        if go:
+            for i, s in enumerate((-1, 1, -1, 1, 1)):
+                k = ((turn + i * 5) % 12) / 12; p.circle(round(44 + s * (12 + 34 * k), 1), round(20 - 62 * k * (1.5 - k), 1), (6, 5, 4, 6, 4)[i], '#c9b79f', INK, 3)
     elif kind == 'electrolyzer':
         # Two tubes in the water: many bubbles of hydrogen in one, and larger ones of oxygen in the other.
         top = 14 + (2 * wave(0) if go else 0)
@@ -1047,7 +1066,9 @@ def preview(made, target):
     for j, kind in enumerate(('refinery', 'electrolyzer')):
         for i, (a, f) in enumerate((('working_loop', 4), ('working_loop', 22), ('off', 0), ('ui', 0), ('place', 0))): show(kind, a, 240 + i * 430, 9620 + j * 440, f)
     for i, a in enumerate(('on', 'off', 'ui', 'place')): show('freezer', a, 140 + i * 260, 10520, 0, (6, 0)[a != 'on'] if a in ('on', 'off') else None); show('feeder', a, 1240 + i * 260, 10520)
-    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="5290" viewBox="0 0 2200 10580">{"".join(out)}</svg>', 1100, 5290, target)
+    out.append('<rect y="10580" width="2200" height="460" fill="#6d8078"/>')
+    for i, (a, f) in enumerate((('working_loop', 4), ('working_loop', 22), ('off', 0), ('ui', 0), ('place', 0))): show('fossilminer', a, 240 + i * 430, 11000, f)
+    render(f'<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="5520" viewBox="0 0 2200 11040">{"".join(out)}</svg>', 1100, 5520, target)
 
 
 if __name__ == '__main__':

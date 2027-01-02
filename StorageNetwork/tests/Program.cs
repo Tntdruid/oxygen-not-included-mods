@@ -257,6 +257,9 @@ Check("nothing is taken without power left", Network.HeatOut(300f, 250f, 10f, -1
 }
 {
     Check("an upgrade needs no duplicants when the drives have the materials", Network.ToBring(400, 0, 400) == 0 && Network.ToBring(400, 300, 100) == 0);
+    Check("another mod's alternative to a material is understood", string.Join(",", Network.Alternatives("Steel&HardenedAlloy")) == "Steel,HardenedAlloy" && Network.Alternatives("Plastic").Length == 1);
+    Check("the first material there is enough of", Network.Pick(new[] { 300f, 900f }, 200) == 0 && Network.Pick(new[] { 50f, 900f }, 200) == 1);
+    Check("or else the most, and the usual one when there is none", Network.Pick(new[] { 50f, 90f }, 200) == 1 && Network.Pick(new[] { 0f, 0f }, 200) == 0);
     Check("and otherwise they bring all that is still missing", Network.ToBring(400, 0, 399) == 400 && Network.ToBring(400, 300, 50) == 100);
     Check("and nothing when they have brought it all", Network.ToBring(400, 400, 0) == 0);
 }

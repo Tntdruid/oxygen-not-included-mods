@@ -20,6 +20,8 @@ namespace StorageNetwork
         [Serialize] private bool upgrading;
 
         private FetchList2 errand;
+        /// <summary>The materials that duplicants were asked for.</summary>
+        private List<Tag> asked;
 
         protected bool Upgrading => upgrading;
         /// <summary>The network it is on, or null.</summary>
@@ -58,11 +60,29 @@ namespace StorageNetwork
             base.OnCleanUp();
         }
 
-        /// <summary>Material and kilograms.</summary>
-        private IEnumerable<(Tag tag, float mass)> Costs()
+        /// <summary>One part of the price. Any of the materials will do; other mods add some to our buildings too.</summary>
+        private class Cost
+        {
+            public string Name;
+            public Tag[] Any;
+            public float Mass;
+
+            public float In(Storage storage)
+            {
+                float mass = 0f;
+                foreach (GameObject item in storage.items)
+                    if (item != null && Any.Any(tag => item.HasTag(tag))) mass += item.GetComponent<PrimaryElement>().Mass;
+                return mass;
+            }
+        }
+
+        private List<Cost> Costs()
         {
             BuildingDef def = Next;
-            for (int i = 0; i < def.MaterialCategory.Length; i++) yield return (new Tag(def.MaterialCategory[i]), def.Mass[i]);
+            return def.MaterialCategory.Select((material, i) => new Cost
+            {
+                Name = NetworkMonitor.NameOf(new Tag(material)), Any = Network.Alternatives(material).Select(name => new Tag(name)).ToArray(), Mass = def.Mass[i]
+            }).ToList();
         }
 
         private static bool Researched(string id)
@@ -75,7 +95,7 @@ namespace StorageNetwork
         {
             BuildingDef def = Next;
             bool may = Researched(next);
-            string cost = string.Join(" + ", Costs().Select(part => GameUtil.GetFormattedMass(part.mass) + " " + NetworkMonitor.NameOf(part.tag)));
+            string cost = string.Join(" + ", Costs().Select(part => GameUtil.GetFormattedMass(part.Mass) + " " + part.Name));
             Game.Instance.userMenu.AddButton(gameObject, upgrading
                 ? new KIconButtonMenu.ButtonInfo("action_cancel", ModStrings.StopUpgrade, () => Order(false), Action.NumActions, null, null, null, StopTooltip)
                 : new KIconButtonMenu.ButtonInfo("action_repair", ModStrings.UpgradeBattery, () => Order(true), Action.NumActions, null, null, null,
@@ -106,7 +126,8 @@ namespace StorageNetwork
         public void Sim1000ms(float dt)
         {
             if (!upgrading || GetComponent<Deconstructable>().IsMarkedForDeconstruction()) return;
-            List<(Tag tag, float mass)> lacking = Costs().Select(part => (part.tag, Network.ToBring(part.mass, parts.GetMassAvailable(part.tag), InNetwork(part.tag))))
+            List<Storage> supply = Supply().ToList();
+            List<(Cost part, float mass)> lacking = Costs().Select(part => (part, Network.ToBring(part.Mass, part.In(parts), supply.Sum(part.In))))
                 .Where(part => part.Item2 > Network.Epsilon).ToList();
             if (lacking.Count == 0)
             {
@@ -114,9 +135,18 @@ namespace StorageNetwork
                 Replace();
                 return;
             }
-            if (errand != null) return;
+            // One material of each part, since the game calls all that it lists missing. Another one when there is enough of that instead.
+            if (errand != null && lacking.All(need => need.part.Any.Length == 1 || need.part.Any.Any(tag => asked.Contains(tag) && OnPlanetoid(tag) > 0f)
+                || need.part.Any.All(tag => OnPlanetoid(tag) < need.mass))) return;
+            CallOff();
             errand = new FetchList2(parts, Db.Get().ChoreTypes.BuildFetch);
-            foreach ((Tag tag, float mass) in lacking) errand.Add(tag, null, mass);
+            asked = new List<Tag>();
+            foreach ((Cost part, float mass) in lacking)
+            {
+                Tag tag = part.Any[Network.Pick(part.Any.Select(OnPlanetoid).ToList(), mass)];
+                asked.Add(tag);
+                errand.Add(tag, null, mass);
+            }
             errand.Submit(() => errand = null, check_storage_contents: false);
         }
 
@@ -126,17 +156,19 @@ namespace StorageNetwork
             return group == null || !group.Online ? Enumerable.Empty<Storage>() : group.Drives.Select(other => ((Drive)other).Storage);
         }
 
-        private float InNetwork(Tag tag) => Supply().Sum(storage => storage.GetMassAvailable(tag));
+        /// <summary>What duplicants can fetch, also of what they are already on their way with.</summary>
+        private float OnPlanetoid(Tag tag) => this.GetMyWorld().worldInventory.GetTotalAmount(tag, includeRelatedWorlds: true);
 
         /// <summary>Uses up what the next size is made of, and returns which materials it was.</summary>
         private List<Tag> Pay()
         {
             var used = new List<Tag>();
-            foreach ((Tag tag, float mass) in Costs())
+            List<Storage> sources = new[] { parts }.Concat(Supply()).ToList();
+            foreach (Cost part in Costs())
             {
-                float left = mass;
+                float left = part.Mass;
                 Tag material = Tag.Invalid;
-                foreach (Storage storage in new[] { parts }.Concat(Supply()).ToList())
+                foreach ((Storage storage, Tag tag) in sources.SelectMany(from => part.Any.Select(tag => (from, tag))))
                 {
                     float take = Mathf.Min(left, storage.GetMassAvailable(tag));
                     if (take <= 0f) continue;
@@ -145,7 +177,7 @@ namespace StorageNetwork
                     left -= take;
                     if (left <= Network.Epsilon) break;
                 }
-                used.Add(material.IsValid ? material : tag);
+                used.Add(material.IsValid ? material : part.Any[0]);
             }
             return used;
         }
@@ -167,8 +199,8 @@ namespace StorageNetwork
         }
 
         public string Describe() => !upgrading ? "" : "\n" + string.Join("\n", Costs().Select(part => string.Format(ModStrings.Upgrading,
-            GameUtil.GetFormattedMass(Mathf.Min(part.mass, parts.GetMassAvailable(part.tag))), GameUtil.GetFormattedMass(part.mass), NetworkMonitor.NameOf(part.tag))))
-            + "\n" + (errand == null ? ModStrings.PartsFromNetwork : ModStrings.PartsFromDuplicants);
+            GameUtil.GetFormattedMass(Mathf.Min(part.Mass, part.In(parts))), GameUtil.GetFormattedMass(part.Mass), part.Name)))
+            + "\n" + (errand == null ? ModStrings.PartsFromNetwork : Around == null ? ModStrings.PartsWithoutNetwork : ModStrings.PartsFromDuplicants);
     }
 
     /// <summary>A drive of the next size.</summary>
@@ -233,7 +265,7 @@ namespace StorageNetwork
             base.OnSpawn();
             if (status == null)
                 status = new StatusItem("StorageNetworkDockUpgrade", "", "", "", StatusItem.IconType.Info, NotificationType.Neutral,
-                    false, OverlayModes.None.ID, 129022, false, (text, data) => ((DockUpgrade)data).Describe().Trim());
+                    false, OverlayModes.None.ID, 129022, false, (text, data) => Network.Wrap(((DockUpgrade)data).Describe().Trim(), NetworkDevice.StatusWidth));
             ShowStatus();
         }
 

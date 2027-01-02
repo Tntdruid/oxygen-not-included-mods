@@ -661,6 +661,21 @@ namespace StorageNetwork
         /// </summary>
         public static float ToBring(float need, float brought, float stock) => brought + stock >= need - Epsilon ? 0f : need - brought;
 
+        /// <summary>The materials that will do for a part of a building. The game, and mods, write them as "Steel&amp;Metal".</summary>
+        public static string[] Alternatives(string material) => material.Split(new[] { '&' }, StringSplitOptions.RemoveEmptyEntries);
+
+        /// <summary>Which alternative to ask for: the first there is enough of, or else the one there is most of.</summary>
+        public static int Pick(IList<float> stock, float need)
+        {
+            int best = 0;
+            for (int i = 0; i < stock.Count; i++)
+            {
+                if (stock[i] >= need - Epsilon) return i;
+                if (stock[i] > stock[best]) best = i;
+            }
+            return best;
+        }
+
         /// <summary>How much a terminal should fetch: whole pieces only, at least one, and not for a small shortage.</summary>
         public static float Refill(float stored, float keep, float unit)
         {

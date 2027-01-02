@@ -3,12 +3,21 @@ using UnityEngine;
 
 namespace StorageNetwork
 {
-    /// <summary>A slider for a machine that runs by itself: how much of its liquid stays in the network for other uses.</summary>
+    /// <summary>A slider for a machine that runs by itself: how much of what it uses stays in the network for other uses.</summary>
     [SerializationConfig(MemberSerialization.OptIn)]
     public class KeepInNetwork : KMonoBehaviour, ISingleSliderControl
     {
         [SerializeField] public Tag liquid;
-        [Serialize] private float mass;
+        [SerializeField] private string title = ModStrings.PressTitleKey;
+        // Also a Unity field, so that a new building starts with what is set on the prefab.
+        [Serialize, SerializeField] private float mass;
+
+        public void SetUp(Tag ingredient, float kept, string titleKey)
+        {
+            liquid = ingredient;
+            mass = kept;
+            title = titleKey;
+        }
 
         public float Of(Tag ingredient) => ingredient == liquid ? mass : 0f;
 
@@ -24,7 +33,7 @@ namespace StorageNetwork
             if (source != null) mass = source.mass;
         }
 
-        public string SliderTitleKey => ModStrings.PressTitleKey;
+        public string SliderTitleKey => title;
         public string SliderUnits => STRINGS.UI.UNITSUFFIXES.MASS.KILOGRAM;
         public int SliderDecimalPlaces(int index) => 0;
         public float GetSliderMin(int index) => 0f;

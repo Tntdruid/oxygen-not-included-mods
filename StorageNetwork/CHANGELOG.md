@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.0 (2027-01-02)
+
+- New: Network Fossil Miner. Turns 1 kg of Diamond into 100 kg of Fossil, for Lime and steel, without duplicants and at half the speed of the game's own mine. Works only when the Ancient Specimen and the three smaller fossil sites have been excavated.
+- Fixed: "Upgrade" on drives and suit docks said "Insufficient Resources" with enough steel in stock when another mod, such as Ronivans Legacy, allows an alternative to steel. Any of the materials will do now.
+- Changed: the status of an upgrade tells why duplicants bring the material, and long lines no longer run out of the window.
+
 ## 0.21.0 (2027-01-02)
 
 - New: network buildings that touch share the connection, so a row of drives needs a cable in only one of them. The status says so, and the port icon is blue. Two buildings with a cable each keep their own networks.

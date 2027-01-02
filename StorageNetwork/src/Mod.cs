@@ -144,7 +144,8 @@ namespace StorageNetwork
         public const string BatteryAlone = "Works without a Storage Cable. With one, a Network Monitor can watch it and the drives supply upgrades";
         public const string Upgrading = "Upgrade: {0} of {1} {2}";
         public const string PartsFromNetwork = "The drives supply it";
-        public const string PartsFromDuplicants = "Duplicants bring it";
+        public const string PartsFromDuplicants = "Not enough in the drives: duplicants bring it";
+        public const string PartsWithoutNetwork = "Not on a network: duplicants bring it";
         public const string UpgradeBattery = "Upgrade";
         public const string UpgradeBatteryTooltip = "Makes the battery larger, so that it holds {0}. Costs {1}, from the drives of its Storage Network or else brought by duplicants. It keeps its charge and runs meanwhile.";
         public const string UpgradeDriveTooltip = "Turns it into a {0} where it stands, with room for {1}. Costs {2}, from the drives of its Storage Network or else brought by duplicants. Contents and settings stay, and it gives back what it was made of.";
@@ -259,6 +260,9 @@ namespace StorageNetwork
         public const string CraftHelp = "Build a network machine, or put a Storage Importer on another";
         public const string ProductsWait = "Stopped: no room in the drives for the products";
         public const string RefineRecipe = "Refines Crude Oil into Petroleum and some Natural Gas.";
+        public const string FossilRecipe = "Digs up Fossil with a diamond drill.";
+        public const string FossilLocked = "Locked: excavate the Ancient Specimen and the three fossil sites on the map first ({0} of {1} done)";
+        public const string KeepSolidTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKKEEPSOLID.TITLE";
         public const string SplitRecipe = "Splits Water into Oxygen and Hydrogen.";
         public const string FreezerOff = "Does not cool: the network is offline";
         public const string FreezerCools = "Freezes the food";
@@ -1174,6 +1178,7 @@ namespace StorageNetwork
                 "Makes the recipes of the Crafting Station, Textile Loom, Exosuit Forge and Apothecary, without Duplicants: suits, clothes, medicine and more. Takes the ingredients "
                 + "from a Storage Network and puts the products back.");
             Strings.Add(ModStrings.PressTitleKey, "Liquid to Keep in Network");
+            Strings.Add(ModStrings.KeepSolidTitleKey, "Diamond to Keep in Network");
             Strings.Add(ModStrings.KeepLiquidTooltipKey, "It only uses {0} while the network has more of it than this.");
             Strings.Add(ModStrings.PressTooltipKey, "It only uses a liquid while the network has more of it than this, so that there is some left for generators.");
             ModStrings.AddBuilding(PolymerPressConfig.ID, "Network Polymer Press",
@@ -1212,6 +1217,10 @@ namespace StorageNetwork
                 "Water goes in, and everybody breathes out.",
                 "Splits 2 kg/s of Water from the Liquid Drives of a Storage Network into Oxygen and Hydrogen, straight into the Gas Drives. Twice as fast as an Electrolyzer, without pipes, "
                 + "and never stopped by the pressure of the room. Starts by itself.");
+            ModStrings.AddBuilding(FossilMinerConfig.ID, "Network Fossil Miner",
+                "It has a bone to pick with everyone.",
+                "Turns 1 kg of Diamond from the Disk Drives of a Storage Network into 100 kg of Fossil, without Duplicants, at half the speed of the mine at the Ancient Specimen. "
+                + "Works only when that one and the three smaller fossil sites have been excavated. Queue it yourself, or let an Autocrafter keep Fossil or Lime in stock.");
             ModStrings.AddBuilding(FreezerConfig.ID, "Freezer Drive",
                 "Yesterday's dinner, and the day before yesterday's, and last year's.",
                 "A Disk Drive for 10 t of food and ingredients, which freezes them so that they do not rot while the Storage Network is online. Food in the other drives moves here by itself. "
@@ -1247,7 +1256,7 @@ namespace StorageNetwork
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID, SensorConfig.ID, MonitorConfig.ID,
-                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, WorkshopConfig.ID, PolymerPressConfig.ID, GeneratorConfig.ID, NetworkBatteryConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, OilRefineryNetworkConfig.ID, ElectrolyzerNetworkConfig.ID, FreezerConfig.ID, FeederConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID, CoolerConfig.ID, RadiatorConfig.ID,
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, WorkshopConfig.ID, PolymerPressConfig.ID, GeneratorConfig.ID, NetworkBatteryConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, OilRefineryNetworkConfig.ID, ElectrolyzerNetworkConfig.ID, FossilMinerConfig.ID, FreezerConfig.ID, FeederConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID, CoolerConfig.ID, RadiatorConfig.ID,
                 ItemSweeperConfig.ID, LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, AirPurifierConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });

@@ -165,7 +165,7 @@ namespace StorageNetwork
 
         protected abstract void Refresh();
         /// <summary>Characters that fit on a status line.</summary>
-        private const int StatusWidth = 38;
+        internal const int StatusWidth = 38;
         protected abstract string Describe();
         private string DescribeAll() => Describe() + (net != null && net.IsBeside(this) ? "\n" + ModStrings.Beside : "");
     }
