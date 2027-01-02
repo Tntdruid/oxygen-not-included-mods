@@ -1,6 +1,6 @@
 # Move Building
 
-Move a building without tearing it down.
+Move a building without tearing it down. Also on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3868891596).
 
 1. Select it and press **Move**.
 2. Choose the new place with the game's own building tool. The usual keys turn it, and it is red where it cannot stand.
