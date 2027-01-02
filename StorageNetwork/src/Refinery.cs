@@ -69,5 +69,11 @@ namespace StorageNetwork
         protected override (SimHashes element, float rate) Needs => (SimHashes.Water, 2f);
         protected override (SimHashes element, float rate)[] Gives => new[] { (SimHashes.Oxygen, 1.776f), (SimHashes.Hydrogen, 0.224f) };
         protected override string Recipe => ModStrings.SplitRecipe;
+
+        protected override void Configure(NetworkFabricator machine)
+        {
+            base.Configure(machine);
+            machine.gameObject.AddOrGet<OxygenSource>();
+        }
     }
 }

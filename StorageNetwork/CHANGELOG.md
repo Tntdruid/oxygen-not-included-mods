@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.1 (2027-01-02)
+
+- Fixed: the game warned "No Oxygen Generator built" when only the Network Electrolyzer or Network Algae Terrarium made oxygen. They now count, and their oxygen and that of the Network Deodorizer is in the daily report.
+
 ## 0.20.0 (2027-01-02)
 
 - New: Network Oil Refinery. Turns 10 kg/s of Crude Oil into 5 kg/s of Petroleum and 90 g/s of Natural Gas, like the game's own, without duplicants or pipes.

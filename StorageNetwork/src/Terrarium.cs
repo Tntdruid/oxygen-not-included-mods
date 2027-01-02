@@ -95,6 +95,7 @@ namespace StorageNetwork
             // All germs stay in the water.
             SimUtil.DiseaseInfo germs = SimUtil.CalculateFinalDiseaseInfo(onAlgae, inWater);
             Storage.AddLiquid(SimHashes.DirtyWater, mass * AlgaeFarm.DirtyShare, temperature, germs.idx, germs.count, do_disease_transfer: false);
+            OxygenSource.Report(this, mass * AlgaeFarm.OxygenShare);
             if (intoNetwork) Storage.AddGasChunk(SimHashes.Oxygen, mass * AlgaeFarm.OxygenShare, temperature, byte.MaxValue, 0, keep_zero_mass: false, do_disease_transfer: false);
             else SimMessages.AddRemoveSubstance(Mouth, SimHashes.Oxygen, CellEventLogger.Instance.ElementEmitted, mass * AlgaeFarm.OxygenShare, temperature, byte.MaxValue, 0);
         }
@@ -186,6 +187,7 @@ namespace StorageNetwork
             storage.SetDefaultStoredItemModifiers(Closed);
             go.AddOrGet<CopyBuildingSettings>().copyGroupTag = prefab_tag;
             go.AddOrGet<Terrarium>().form = Form.Liquid;
+            go.AddOrGet<OxygenSource>();
         }
 
         public override void DoPostConfigureComplete(GameObject go) => go.AddOrGet<LogicOperationalController>();

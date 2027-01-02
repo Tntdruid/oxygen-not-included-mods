@@ -177,6 +177,8 @@ namespace StorageNetwork
         protected override List<GameObject> SpawnOrderProduct(ComplexRecipe recipe)
         {
             List<GameObject> products = base.SpawnOrderProduct(recipe);
+            foreach (ComplexRecipe.RecipeElement result in recipe.results)
+                if (result.material == SimHashes.Oxygen.CreateTag()) OxygenSource.Report(this, result.amount);
             // Not the products themselves: they may already be part of a pile.
             if (killsGerms)
                 foreach (GameObject go in outStorage.items)

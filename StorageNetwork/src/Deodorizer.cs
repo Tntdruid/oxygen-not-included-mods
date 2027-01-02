@@ -94,6 +94,7 @@ namespace StorageNetwork
             Storage.AddOre(SimHashes.Clay, mass * CleanAir.Clay, taken.temperature, taken.diseaseIdx, inClay, do_disease_transfer: false);
             SimMessages.AddRemoveSubstance(Cell, SimHashes.Oxygen, CellEventLogger.Instance.ElementEmitted, mass * CleanAir.Oxygen,
                 taken.temperature, taken.diseaseIdx, taken.diseaseCount - inClay);
+            OxygenSource.Report(this, mass * CleanAir.Oxygen);
             HandleVector<int>.Handle building = GameComps.StructureTemperatures.GetHandle(gameObject);
             if (building.IsValid()) GameComps.StructureTemperatures.ProduceEnergy(building, Heat * mass / CleanAir.Speed,
                 STRINGS.BUILDING.STATUSITEMS.OPERATINGENERGY.OPERATING, 1f);
