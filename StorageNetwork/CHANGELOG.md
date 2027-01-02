@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.2 (2027-01-02)
+
+- Changed: the network's machines no longer show floating text ("Delivered: 17.8 kg Oxygen") each time they finish something.
+
 ## 0.20.1 (2027-01-02)
 
 - Fixed: the game warned "No Oxygen Generator built" when only the Network Electrolyzer or Network Algae Terrarium made oxygen. They now count, and their oxygen and that of the Network Deodorizer is in the daily report.

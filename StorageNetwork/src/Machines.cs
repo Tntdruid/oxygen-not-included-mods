@@ -176,7 +176,10 @@ namespace StorageNetwork
 
         protected override List<GameObject> SpawnOrderProduct(ComplexRecipe recipe)
         {
-            List<GameObject> products = base.SpawnOrderProduct(recipe);
+            List<GameObject> products;
+            QuietPatch.Quiet = true;
+            try { products = base.SpawnOrderProduct(recipe); }
+            finally { QuietPatch.Quiet = false; }
             foreach (ComplexRecipe.RecipeElement result in recipe.results)
                 if (result.material == SimHashes.Oxygen.CreateTag()) OxygenSource.Report(this, result.amount);
             // Not the products themselves: they may already be part of a pile.
@@ -215,6 +218,16 @@ namespace StorageNetwork
         }
 
         public static bool Prefix(ComplexFabricator __instance) => !(__instance is NetworkFabricator);
+    }
+
+    /// <summary>No floating text when the network's machines finish something: they never stop, so it would hang there all the time.</summary>
+    [HarmonyPatch(typeof(PopFXManager), nameof(PopFXManager.SpawnFX), typeof(Sprite), typeof(Sprite), typeof(string), typeof(Transform), typeof(Vector3),
+        typeof(float), typeof(bool), typeof(bool), typeof(bool))]
+    public static class QuietPatch
+    {
+        public static bool Quiet;
+
+        public static bool Prefix() => !Quiet;
     }
 
     [HarmonyPatch(typeof(ComplexFabricator), "InitRecipeQueueCount")]
