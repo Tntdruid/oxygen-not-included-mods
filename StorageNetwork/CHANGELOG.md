@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.2 (2027-01-02)
+
+- Changed: a Storage Cable is deconstructed in 1.5 seconds of work, like the game's own wires. It was 30 seconds.
+- Fixed: the deconstruct icon went away from a Storage Cable or a network building when the duplicant was called away before it was done.
+
 ## 0.22.1 (2027-01-02)
 
 - Changed: much less work for the game in a large network. The contents of a drive are counted once per second for the whole network, and not again for each item that each machine, generator and terminal asks about.

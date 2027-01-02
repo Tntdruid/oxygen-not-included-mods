@@ -64,6 +64,24 @@ namespace StorageNetwork
         }
     }
 
+    /// <summary>The game takes the deconstruct icon away when a duplicant begins, and does not put it back when that one is called away.</summary>
+    public static class DeconstructSign
+    {
+        public static void Keep(Component building)
+        {
+            if (!building.TryGetComponent(out Deconstructable work)) return;
+            // The time left is in the save, also from when it took longer.
+            work.WorkTimeRemaining = Mathf.Min(work.WorkTimeRemaining, work.GetWorkTime());
+            work.OnWorkableEventCB += Changed;
+        }
+
+        private static void Changed(Workable workable, Workable.WorkableEvent change)
+        {
+            if (change != Workable.WorkableEvent.WorkStopped || !(workable is Deconstructable work) || work.HasBeenDestroyed || !work.IsMarkedForDeconstruction()) return;
+            work.GetComponent<KSelectable>().AddStatusItem(Db.Get().BuildingStatusItems.PendingDeconstruction, work);
+        }
+    }
+
     public class Cable : KMonoBehaviour
     {
         private Network net;
@@ -75,6 +93,7 @@ namespace StorageNetwork
             cell = Grid.PosToCell(this);
             net = StorageWorld.Attach();
             net.AddCable(cell);
+            DeconstructSign.Keep(this);
         }
 
         protected override void OnCleanUp()
@@ -129,6 +148,7 @@ namespace StorageNetwork
             Cells = GetComponent<Building>().PlacementCells;
             net = StorageWorld.Attach();
             net.Add(this);
+            DeconstructSign.Keep(this);
             if (status == null)
                 status = new StatusItem("StorageNetworkDevice", "", "", "", StatusItem.IconType.Info, NotificationType.Neutral,
                     false, OverlayModes.None.ID, 129022, false, (text, data) => Network.Wrap(((NetworkDevice)data).DescribeAll(), StatusWidth));

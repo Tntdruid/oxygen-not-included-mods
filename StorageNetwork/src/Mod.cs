@@ -355,6 +355,8 @@ namespace StorageNetwork
             GeneratedBuildings.RemoveLoopingSounds(go);
             go.GetComponent<Building>().Def.BuildingUnderConstruction.GetComponent<Constructable>().isDiggingRequired = false;
             go.AddOrGet<CableVisual>();
+            // As fast as the game's own pipes and wires. Without this it is 30 seconds, as for a machine.
+            go.GetComponent<Deconstructable>().customWorkTime = go.GetComponent<Building>().Def.ConstructionTime * 0.5f;
         }
 
         public override void DoPostConfigurePreview(BuildingDef def, GameObject go) => go.AddOrGet<CablePreview>();
