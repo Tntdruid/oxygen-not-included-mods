@@ -1,0 +1,7 @@
+<Project>
+  <!-- Build folders outside OneDrive, which locks files while it syncs. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>C:\Temp\MoveBuilding\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>C:\Temp\MoveBuilding\$(MSBuildProjectName)\bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
