@@ -152,6 +152,28 @@ namespace MultiPipe
         }
     }
 
+    /// <summary>Deconstructing takes half the building time, as with the game's own pipes and wires, and the icon stays until it is done.</summary>
+    public static class Deconstruct
+    {
+        /// <summary>For the finished building in its config. Without this it is 30 seconds, as for a machine.</summary>
+        public static void Quick(GameObject go) => go.GetComponent<Deconstructable>().customWorkTime = go.GetComponent<Building>().Def.ConstructionTime * 0.5f;
+
+        /// <summary>The game takes the icon away when a duplicant begins, and does not put it back when that one is called away.</summary>
+        public static void KeepSign(Component building)
+        {
+            if (!building.TryGetComponent(out Deconstructable work)) return;
+            // The time left is in the save, also from when it took longer.
+            work.WorkTimeRemaining = Mathf.Min(work.WorkTimeRemaining, work.GetWorkTime());
+            work.OnWorkableEventCB += Changed;
+        }
+
+        private static void Changed(Workable workable, Workable.WorkableEvent change)
+        {
+            if (change != Workable.WorkableEvent.WorkStopped || !(workable is Deconstructable work) || work.HasBeenDestroyed || !work.IsMarkedForDeconstruction()) return;
+            work.GetComponent<KSelectable>().AddStatusItem(Db.Get().BuildingStatusItems.PendingDeconstruction, work);
+        }
+    }
+
     /// <summary>One pipe. Its part of the content is saved with it.</summary>
     [SerializationConfig(MemberSerialization.OptIn)]
     public class MultiPipe : KMonoBehaviour
@@ -172,6 +194,7 @@ namespace MultiPipe
         protected override void OnSpawn()
         {
             base.OnSpawn();
+            Deconstruct.KeepSign(this);
             world = PipeWorld.Of(type);
             int cell = Grid.PosToCell(this);
             node = new Node(cell, size, world.TakeMoved(cell) ?? Load());
@@ -517,6 +540,7 @@ namespace MultiPipe
         protected override void OnSpawn()
         {
             base.OnSpawn();
+            Deconstruct.KeepSign(this);
             cell = Grid.PosToCell(this);
             if (channel >= Network.Channels || channel < 0 && !(canSort && channel == Network.Sort)) channel = Network.Closed;
             if (sorted == null || sorted.Length != Network.Channels) sorted = new int[Network.Channels];

@@ -163,6 +163,7 @@ namespace MultiPipe
             GeneratedBuildings.RemoveLoopingSounds(go);
             go.GetComponent<Building>().Def.BuildingUnderConstruction.GetComponent<Constructable>().isDiggingRequired = false;
             go.AddOrGet<MultiPipeVisual>().type = kind.Type;
+            Deconstruct.Quick(go);
             var id = go.GetComponent<KPrefabID>();
             id.AddTag(GameTags.OverlayBehindConduits);
             id.AddTag(kind.ReplaceTag);
@@ -240,6 +241,7 @@ namespace MultiPipe
             // The network has just filled the pipe when the game looks, so it would always say "Pipe Blocked".
             if (!input) go.AddOrGet<RequireOutputs>().ignoreFullPipe = true;
             go.GetComponent<KPrefabID>().AddTag(GameTags.OverlayInFrontOfConduits);
+            Deconstruct.Quick(go);
         }
     }
 

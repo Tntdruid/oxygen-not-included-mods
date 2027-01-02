@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.5 (2027-01-02)
+
+- Changed: pipes, inputs and outputs are deconstructed in 5 seconds of work, half the building time, like the game's own. It was 30 seconds.
+- Fixed: the deconstruct icon went away from a pipe, input, output or connector when the duplicant was called away before it was done.
+
 ## 0.3.4 (2027-01-01)
 
 - Fixed: the drops ran backwards in a branch of the pipe when the supply paused and another branch was in use. Only the picture was wrong, not the flow itself.
