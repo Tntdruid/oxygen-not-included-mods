@@ -3,6 +3,7 @@
 | Mod | What it does |
 |---|---|
 | [Multi-Pipe](MultiPipe) | One pipe with four separate channels, each with its own liquid or gas. Three sizes, up to 40 kg/s of liquid per channel, and connectors that join a building directly to a channel. Also on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3867040461). |
+| [Multi-Wire](MultiWire) | One cable with four separate circuits, with a limit you choose. Ports join ordinary wires to a colour, and plugs join a building directly. |
 | [Storage Network](StorageNetwork) | Digital storage for solids, liquids and gases, with importers, exporters, terminals, autocrafting, its own machines and links between planetoids. Inspired by Refined Storage for Minecraft. |
 | [Minimap](Minimap) | A light minimap of the whole planetoid. Click it to move the camera. Also on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3867429201). |
 | [Move Building](MoveBuilding) | Move a building with its contents and settings, without tearing it down. Also on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3868891596). |
