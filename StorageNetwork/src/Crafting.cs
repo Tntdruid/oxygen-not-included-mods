@@ -8,8 +8,34 @@ namespace StorageNetwork
     /// <summary>A machine of the game as the planner sees it.</summary>
     public sealed class Workshop : ICrafter
     {
+        /// <summary>What goes in and out of a recipe. The same on all machines, and it never changes while the game runs.</summary>
+        private sealed class Shape
+        {
+            public Craft Craft;
+            public Tag[] Needs, Gives;
+        }
+
+        private static readonly Dictionary<ComplexRecipe, Shape> solid = new Dictionary<ComplexRecipe, Shape>(), withPipes = new Dictionary<ComplexRecipe, Shape>();
+        private static readonly Dictionary<int, Tag> names = new Dictionary<int, Tag>();
+
+        /// <summary>When another save has been loaded.</summary>
+        public static void Forget() { solid.Clear(); withPipes.Clear(); }
+
+        /// <summary>The item of a kind that is in some recipe.</summary>
+        public static bool Name(int kind, out Tag tag) => names.TryGetValue(kind, out tag);
+        public static Tag Name(int kind) => names[kind];
+
+        private static Shape ShapeOf(ComplexRecipe recipe, bool piped)
+        {
+            Dictionary<ComplexRecipe, Shape> known = piped ? withPipes : solid;
+            if (known.TryGetValue(recipe, out Shape shape)) return shape;
+            var craft = new Craft { Source = recipe };
+            foreach (ComplexRecipe.RecipeElement need in recipe.ingredients) craft.Need(Kind(need), Mass(need), piped ? Machine.FormOf(need.material) : Form.Solid);
+            foreach (ComplexRecipe.RecipeElement give in recipe.results) craft.Give(Kind(give), Mass(give), piped ? Machine.FormOf(give.material) : Form.Solid);
+            return known[recipe] = new Shape { Craft = craft, Needs = Machine.Solids(recipe.ingredients).ToArray(), Gives = Machine.Solids(recipe.results).ToArray() };
+        }
+
         private readonly ComplexFabricator machine;
-        private readonly Dictionary<int, Tag> names;
         private readonly Dictionary<int, float> waiting;
 
         public List<Craft> Crafts { get; } = new List<Craft>();
@@ -20,22 +46,20 @@ namespace StorageNetwork
         /// <param name="piped">Liquids and gases go through the machine's own pipes, and not through the network.</param>
         /// <param name="marked">Only the material that is marked in the recipe window.</param>
         /// <param name="reserved">True for a recipe whose ingredients are to stay in the network for now.</param>
-        public Workshop(ComplexFabricator machine, int cell, HashSet<Tag> chosen, Dictionary<int, Tag> names, bool piped = true, bool marked = false,
-            System.Func<ComplexRecipe, bool> reserved = null)
+        /// <param name="locked">The machine waits for something the player has to do first.</param>
+        public Workshop(ComplexFabricator machine, int cell, HashSet<Tag> chosen, bool piped = true, bool marked = false,
+            System.Func<ComplexRecipe, bool> reserved = null, bool locked = false)
         {
             Ready = machine.GetComponent<Operational>().IsOperational;
             this.machine = machine;
-            this.names = names;
             var products = new HashSet<Tag>();
             foreach (ComplexRecipe recipe in machine.GetRecipes())
             {
                 if (!recipe.IsRequiredTechOrPOIUnlocked()) continue;
-                if (chosen.Count > 0 && Machine.Solids(recipe.ingredients).Any(tag => !chosen.Contains(tag))) continue;
-                var craft = new Craft { Source = recipe, Barred = marked && !IsMarked(recipe), Reserved = reserved != null && reserved(recipe) };
-                foreach (ComplexRecipe.RecipeElement need in recipe.ingredients) craft.Need(Kind(need), Mass(need), piped ? Machine.FormOf(need.material) : Form.Solid);
-                foreach (ComplexRecipe.RecipeElement give in recipe.results) craft.Give(Kind(give), Mass(give), piped ? Machine.FormOf(give.material) : Form.Solid);
-                Crafts.Add(craft);
-                products.UnionWith(Machine.Solids(recipe.results));
+                Shape shape = ShapeOf(recipe, piped);
+                if (chosen.Count > 0 && System.Array.Exists(shape.Needs, tag => !chosen.Contains(tag))) continue;
+                Crafts.Add(new Craft(shape.Craft) { Barred = marked && !IsMarked(recipe), Locked = locked, Reserved = reserved != null && reserved(recipe) });
+                if (piped) products.UnionWith(shape.Gives);
             }
             waiting = piped ? Machine.Products(cell, products) : Machine.Contents(machine.outStorage);
         }
@@ -45,7 +69,7 @@ namespace StorageNetwork
             !machine.mostRecentRecipeSelectionByCategory.TryGetValue(recipe.recipeCategoryID, out string id) || id == null || id == recipe.id
             || !machine.GetRecipes().Any(other => other.id == id);
 
-        private int Kind(ComplexRecipe.RecipeElement element)
+        private static int Kind(ComplexRecipe.RecipeElement element)
         {
             int kind = element.material.GetHash();
             names[kind] = element.material;
@@ -154,20 +178,22 @@ namespace StorageNetwork
             Count();
             if (!Online || Accepted.Count == 0) return;
             Group group = Group;
-            var names = new Dictionary<int, Tag>();
-            List<ICrafter> machines = Workshops(group, names);
+            List<ICrafter> machines = Workshops(group);
             List<StorageTerminal> terminals = group.Ports.OfType<StorageTerminal>().ToList();
-            float InDrives(int kind) => names.TryGetValue(kind, out Tag tag) ? group.Drives.Sum(d => ((Drive)d).Storage.GetMassAvailable(tag)) : 0f;
-            var planner = new Planner(machines, kind => InDrives(kind) + (names.TryGetValue(kind, out Tag tag) ? Workshop.Kept(terminals, tag) : 0f));
+            Tally<Tag> drives = Ledger.Together(group.Drives.Select(d => ((Drive)d).Storage)), kept = Ledger.Together(terminals.Select(t => t.Storage)),
+                all = Ledger.Together(Machine.Stores(group));
+            float In(Tally<Tag> some, int kind) => Workshop.Name(kind, out Tag tag) ? Ledger.Mass(some, tag) : 0f;
+            float InDrives(int kind) => In(drives, kind);
+            var planner = new Planner(machines, kind => InDrives(kind) + In(kept, kind));
             var lines = new List<string>();
-            foreach (Tag tag in Accepted.OrderBy(t => t.ProperNameStripLink()))
+            foreach (Tag tag in Accepted.OrderBy(PlainName))
             {
                 float wanted = Planner.Goal(target, FetchChore.GetMassPerUnit(tag), For(tag));
-                CraftState state = planner.Keep(tag.GetHash(), Machine.InStock(group, tag) + StorageExporter.OnShelves(group, tag), wanted, out int lacking);
+                CraftState state = planner.Keep(tag.GetHash(), Ledger.Mass(all, tag) + StorageExporter.OnShelves(group, tag), wanted, out int lacking);
                 if (state == CraftState.Stocked) continue;
                 lines.Add("    " + tag.ProperName() + ": " + (state == CraftState.Making ? ModStrings.CraftMaking
                     : state == CraftState.NoRecipe ? ModStrings.CraftNoMachine
-                    : string.Format(ModStrings.CraftLacks, names[lacking].ProperName())));
+                    : string.Format(ModStrings.CraftLacks, Workshop.Name(lacking).ProperName())));
             }
             involved = planner.Involved(Accepted.Select(t => t.GetHash()));
             if (terminals.Count > 0)
@@ -180,8 +206,11 @@ namespace StorageNetwork
             if (lines.Count > most) report += "\n    " + string.Format(ModStrings.More, lines.Count - most);
         }
 
+        private static readonly Dictionary<Tag, string> plainNames = new Dictionary<Tag, string>();
+        private static string PlainName(Tag tag) => plainNames.TryGetValue(tag, out string name) ? name : plainNames[tag] = tag.ProperNameStripLink();
+
         /// <summary>The network's own machines, and others with an importer. Without one the products would never reach the network, and it would order for ever.</summary>
-        private static List<ICrafter> Workshops(Group group, Dictionary<int, Tag> names)
+        private static List<ICrafter> Workshops(Group group)
         {
             var chosen = new Dictionary<BuildingComplete, HashSet<Tag>>();
             foreach (IPort port in group.Ports)
@@ -198,7 +227,8 @@ namespace StorageNetwork
                 if (port is NetworkMachine own)
                 {
                     if (own.GetComponent<BuildingEnabledButton>().IsEnabled)
-                        machines[own.GetComponent<BuildingComplete>()] = new Workshop(own.Fabricator, own.Cell, new HashSet<Tag>(), names, piped: false, marked: own.OnlyMarked, reserved: own.Reserves);
+                        machines[own.GetComponent<BuildingComplete>()] = new Workshop(own.Fabricator, own.Cell, new HashSet<Tag>(), piped: false, marked: own.OnlyMarked, reserved: own.Reserves,
+                            locked: own.Locked);
                     continue;
                 }
                 if (!(port is StorageImporter importer)) continue;
@@ -207,7 +237,7 @@ namespace StorageNetwork
                 var machine = building.GetComponent<ComplexFabricator>();
                 var button = building.GetComponent<BuildingEnabledButton>();
                 if (machine == null || (button != null && !button.IsEnabled)) continue;
-                machines[building] = new Workshop(machine, importer.Cell, chosen.TryGetValue(building, out HashSet<Tag> tags) ? tags : new HashSet<Tag>(), names);
+                machines[building] = new Workshop(machine, importer.Cell, chosen.TryGetValue(building, out HashSet<Tag> tags) ? tags : new HashSet<Tag>());
             }
             return machines.Values.ToList();
         }
@@ -217,14 +247,13 @@ namespace StorageNetwork
         {
             var made = new Dictionary<Tag, List<Tag>>();
             if (Group == null) return made;
-            var names = new Dictionary<int, Tag>();
-            foreach (int kind in Planner.Products(Workshops(Group, names), craft => IsKnown((ComplexRecipe)craft.Source)))
+            foreach (int kind in Planner.Products(Workshops(Group), craft => IsKnown((ComplexRecipe)craft.Source)))
             {
-                GameObject prefab = Assets.TryGetPrefab(names[kind]);
+                GameObject prefab = Assets.TryGetPrefab(Workshop.Name(kind));
                 if (prefab == null || prefab.HasTag(GameTags.DeprecatedContent)) continue;
                 Tag category = DiscoveredResources.GetCategoryForEntity(prefab.GetComponent<KPrefabID>());
                 if (!made.TryGetValue(category, out List<Tag> tags)) made[category] = tags = new List<Tag>();
-                tags.Add(names[kind]);
+                tags.Add(Workshop.Name(kind));
             }
             return made;
         }

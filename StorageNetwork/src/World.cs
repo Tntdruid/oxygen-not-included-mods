@@ -17,6 +17,8 @@ namespace StorageNetwork
         {
             if (Net != null && flow == Game.Instance.solidConduitFlow) return Net;
             flow = Game.Instance.solidConduitFlow;
+            Ledger.Clear();
+            Workshop.Forget();
             var net = new Network(cell => new[]
             {
                 Grid.CellLeft(cell), Grid.CellRight(cell), Grid.CellAbove(cell), Grid.CellBelow(cell)
@@ -33,11 +35,15 @@ namespace StorageNetwork
             private const float Done = 0.9f;
             private readonly Network net;
             private float passed;
+            private bool started;
 
             public Clock(Network net) { this.net = net; }
 
             public void Begin()
             {
+                // What was counted while the save was still loading may be wrong.
+                if (!started) Ledger.Clear();
+                started = true;
                 passed = 0f;
                 net.Begin();
             }
@@ -62,6 +68,16 @@ namespace StorageNetwork
 
         /// <summary>Moves part of an item, stored or lying loose, and returns the moved mass.</summary>
         public static float Move(Pickupable item, Storage target, float limit, float budget)
+        {
+            // Afterwards it may be part of another pile.
+            Storage source = item.storage;
+            Tag kind = item.KPrefabID.PrefabTag;
+            float moved = MovePart(item, target, limit, budget);
+            if (moved > 0f) Ledger.Moved(source, target, kind, moved);
+            return moved;
+        }
+
+        private static float MovePart(Pickupable item, Storage target, float limit, float budget)
         {
             PrimaryElement element = item.PrimaryElement;
             float mass = Network.Portion(Available(item), element.MassPerUnit, limit, budget);
@@ -281,6 +297,16 @@ namespace StorageNetwork
             }
         }
 
+        /// <summary>Only these items.</summary>
+        public static void CollectOnly(Storage storage, HashSet<Tag> wanted, List<IOffer> offers)
+        {
+            foreach (GameObject go in storage.items)
+            {
+                var item = go == null ? null : go.GetComponent<Pickupable>();
+                if (item != null && wanted.Contains(item.KPrefabID.PrefabTag) && item.PrimaryElement.Mass > Network.Epsilon) offers.Add(new Offer(item));
+            }
+        }
+
         /// <summary>What lies in a terminal but is no longer chosen.</summary>
         public static void CollectReturns(Storage storage, HashSet<Tag> accepted, List<IOffer> offers)
         {
@@ -348,9 +374,8 @@ namespace StorageNetwork
         {
             var stock = new HashSet<Tag>();
             foreach (IDrive drive in drives)
-                foreach (GameObject go in ((Drive)drive).Storage.items)
-                    if (go != null) stock.Add(go.PrefabID());
-            stock.IntersectWith(accepted);
+                foreach (Tag kind in Ledger.Of(((Drive)drive).Storage).Kinds)
+                    if (accepted.Contains(kind)) stock.Add(kind);
             return stock;
         }
 
@@ -358,18 +383,22 @@ namespace StorageNetwork
         public static float InStock(Group group, Tag tag)
         {
             float mass = 0f;
-            foreach (IDrive drive in group.Drives) mass += ((Drive)drive).Storage.GetMassAvailable(tag);
-            // What a machine holds is on its way to become something else.
-            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is IWorkWatts || port is GeneratorPort || port is BatteryPort)) mass += ((StoragePort)port).Storage.GetMassAvailable(tag);
+            foreach (Storage storage in Stores(group)) mass += Ledger.Mass(storage, tag);
             return mass;
+        }
+
+        /// <summary>The storages that count as stock. What a machine holds is on its way to become something else.</summary>
+        public static IEnumerable<Storage> Stores(Group group)
+        {
+            foreach (IDrive drive in group.Drives) yield return ((Drive)drive).Storage;
+            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is IWorkWatts || port is GeneratorPort || port is BatteryPort)) yield return ((StoragePort)port).Storage;
         }
 
         /// <summary>All of it, item by item, counted as above but in units.</summary>
         public static Dictionary<Tag, float> Stock(Group group)
         {
             var stock = new Dictionary<Tag, float>();
-            foreach (IDrive drive in group.Drives) Count(((Drive)drive).Storage);
-            foreach (IPort port in group.Ports) if (!(port is NetworkMachine || port is IWorkWatts || port is GeneratorPort || port is BatteryPort)) Count(((StoragePort)port).Storage);
+            foreach (Storage storage in Stores(group)) Count(storage);
             return stock;
 
             void Count(Storage storage)
@@ -594,6 +623,9 @@ namespace StorageNetwork
             public float TakeFrom(IDrive drive, float limit, float budget)
             {
                 if (((Drive)drive).Storage == target) return 0f;
+                // Most drives have nothing of it, and need not be searched pile by pile.
+                Tally<Tag> held = Ledger.Of(((Drive)drive).Storage);
+                if (tag.IsValid ? Ledger.Mass(held, tag) <= 0f : accepted != null && !held.Kinds.Any(accepted.Contains)) return 0f;
                 List<GameObject> items = ((Drive)drive).Storage.items;
                 float moved = 0f;
                 for (int i = items.Count - 1; i >= 0 && limit - moved > Network.Epsilon; i--)

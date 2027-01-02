@@ -109,7 +109,7 @@ namespace StorageNetwork
             if (group == null) return best;
             foreach (Tag tag in Machine.Stocked(group.DrivesFor(Form.Solid), Filters))
             {
-                float mass = group.Drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag));
+                float mass = Ledger.InDrives(group.Drives, tag);
                 if (mass <= most) continue;
                 most = mass;
                 best = tag;

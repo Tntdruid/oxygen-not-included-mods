@@ -99,7 +99,7 @@ namespace StorageNetwork
                 STRINGS.BUILDING.STATUSITEMS.OPERATINGENERGY.OPERATING, 1f);
         }
 
-        private bool Spare => Group != null && Group.Drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(Water)) > Mathf.Max(reserve, Network.Epsilon);
+        private bool Spare => Group != null && Ledger.InDrives(Group.Drives, Water) > Mathf.Max(reserve, Network.Epsilon);
 
         public List<IOffer> Offers()
         {

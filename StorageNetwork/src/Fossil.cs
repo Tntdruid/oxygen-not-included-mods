@@ -15,17 +15,17 @@ namespace StorageNetwork
         private static QuestInstance Story => QuestManager.GetInstance(FossilDigSiteConfig.hashID, Db.Get().Quests.FossilHuntQuest);
 
         /// <summary>Also when the mine itself has been demolished since.</summary>
-        private static bool Open => QuestManager.CheckState(FossilDigSiteConfig.hashID, Db.Get().Quests.FossilHuntQuest, Quest.State.Completed);
+        public override bool Locked => !QuestManager.CheckState(FossilDigSiteConfig.hashID, Db.Get().Quests.FossilHuntQuest, Quest.State.Completed);
 
         protected override void Refresh()
         {
-            GetComponent<Operational>().SetFlag(Found, Open);
+            GetComponent<Operational>().SetFlag(Found, !Locked);
             base.Refresh();
         }
 
         protected override string Describe()
         {
-            if (Open) return base.Describe();
+            if (!Locked) return base.Describe();
             QuestInstance story = Story;
             return string.Format(ModStrings.FossilLocked, story == null ? 0 : Mathf.RoundToInt(story.CurrentProgress * Sites), Sites);
         }

@@ -131,9 +131,7 @@ namespace StorageNetwork
         {
             Group group = Group;
             if (group == null || !group.Online) return false;
-            float stock = 0f;
-            foreach (IDrive drive in group.Drives) stock += ((Drive)drive).Storage.GetMassAvailable(Next.Material);
-            return stock >= mass;
+            return Ledger.InDrives(group.Drives, Next.Material) >= mass;
         }
 
         public List<IWish> Wishes()

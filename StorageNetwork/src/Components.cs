@@ -92,6 +92,7 @@ namespace StorageNetwork
     {
         private static StatusItem status;
         private Network net;
+        private Prioritizable prioritizable;
 
         public int[] Cells { get; private set; }
         /// <summary>The game's own priority; emergency (!!) is above 9.</summary>
@@ -99,7 +100,7 @@ namespace StorageNetwork
         {
             get
             {
-                PrioritySetting setting = GetComponent<Prioritizable>().GetMasterPriority();
+                PrioritySetting setting = (prioritizable != null ? prioritizable : prioritizable = GetComponent<Prioritizable>()).GetMasterPriority();
                 return (int)setting.priority_class * 10 + setting.priority_value;
             }
         }
@@ -475,10 +476,11 @@ namespace StorageNetwork
 
         public virtual bool Collects => false;
 
-        public virtual List<IOffer> Stored()
+        public virtual List<IOffer> Stored(System.Func<int, bool> wanted)
         {
             var offers = new List<IOffer>();
-            Machine.CollectStored(Storage, offers);
+            var kinds = new HashSet<Tag>(Ledger.Of(Storage).Kinds.Where(kind => wanted(kind.GetHash())));
+            if (kinds.Count > 0) Machine.CollectOnly(Storage, kinds, offers);
             return offers;
         }
 
@@ -487,7 +489,7 @@ namespace StorageNetwork
             var offers = new List<IOffer>();
             HashSet<Tag> chosen = Chosen;
             if (emptying) Machine.CollectStored(Storage, offers);
-            else if (chosen != null && chosen.Count > 0) Machine.CollectReturns(Storage, chosen, offers);
+            else if (chosen != null && chosen.Count > 0 && Ledger.Of(Storage).Kinds.Any(kind => !chosen.Contains(kind))) Machine.CollectReturns(Storage, chosen, offers);
             return offers;
         }
 
@@ -500,18 +502,13 @@ namespace StorageNetwork
 
         public virtual Form Form => form;
         public virtual Storage Storage => own;
-        public virtual float Free => Storage.RemainingCapacity();
+        public virtual float Free => Storage.capacityKg - Ledger.Of(Storage).Total;
         private Storage own;
 
         /// <summary>The drive that a storage belongs to, or null.</summary>
         public static Drive Of(Storage storage) => storage.TryGetComponent(out Drive drive) ? drive : ExternalStorage.On(storage);
 
-        public bool Has(int kind)
-        {
-            foreach (GameObject go in Storage.items)
-                if (go != null && go.PrefabID().GetHash() == kind) return true;
-            return false;
-        }
+        public bool Has(int kind) => Ledger.Of(Storage).Has(new Tag(kind));
 
         protected override void OnPrefabInit()
         {
@@ -520,6 +517,12 @@ namespace StorageNetwork
         }
 
         protected virtual bool HasMeter => true;
+
+        protected override void OnCleanUp()
+        {
+            Ledger.Forget(own);
+            base.OnCleanUp();
+        }
 
         protected override void OnSpawn()
         {
@@ -537,7 +540,7 @@ namespace StorageNetwork
                 shown = online;
                 Look.Play(this, online ? "on" : "off");
             }
-            meter?.SetPositionPercent(Mathf.Clamp01(Storage.MassStored() / Storage.capacityKg));
+            meter?.SetPositionPercent(Mathf.Clamp01(Ledger.Of(Storage).Total / Storage.capacityKg));
         }
 
         protected override string Describe() => (Group == null ? ModStrings.NoCable : Online ? ModStrings.Online : ModStrings.Offline)
@@ -591,7 +594,9 @@ namespace StorageNetwork
         /// <summary>Set by the player: the network keeps to the filter too, as in a Liquid Drive.</summary>
         [Serialize] private bool onlyChosen;
 
-        protected override HashSet<Tag> Chosen => onlyChosen ? GetComponent<TreeFilterable>().AcceptedTags : null;
+        private TreeFilterable filter;
+        private HashSet<Tag> Filter => (filter != null ? filter : filter = GetComponent<TreeFilterable>()).AcceptedTags;
+        protected override HashSet<Tag> Chosen => onlyChosen ? Filter : null;
         public override bool Collects => collects && !Emptying;
         protected virtual bool MayChooseGathering => true;
 
@@ -600,7 +605,7 @@ namespace StorageNetwork
         {
             int wants = base.Wants(kind);
             if (wants == 0 || !collects) return wants;
-            return GetComponent<TreeFilterable>().AcceptedTags.Contains(new Tag(kind)) ? 2 : wants;
+            return Filter.Contains(new Tag(kind)) ? 2 : wants;
         }
 
         private FilteredStorage deliveries;
@@ -727,11 +732,7 @@ namespace StorageNetwork
         }
 
         /// <summary>A refrigerator or locker keeps what is chosen in its own filter, or food would end up where it rots.</summary>
-        public override List<IOffer> Stored()
-        {
-            List<IOffer> offers = base.Stored();
-            return filter == null ? offers : offers.FindAll(offer => Wants(offer.Kind) == 0);
-        }
+        public override List<IOffer> Stored(System.Func<int, bool> wanted) => base.Stored(filter == null ? wanted : kind => Wants(kind) == 0 && wanted(kind));
 
         protected override void OnSpawn()
         {
@@ -956,7 +957,7 @@ namespace StorageNetwork
             foreach (IPort port in group.Ports)
                 if (port is StorageExporter exporter && exporter.shelf != null && exporter.goods.Contains(item)
                     && Drive.Of(exporter.shelf)?.Group != group) shelves.Add(exporter.shelf);
-            return shelves.Sum(storage => storage.GetMassAvailable(item));
+            return shelves.Sum(storage => Ledger.Mass(storage, item));
         }
 
         /// <summary>Whether an exporter of this network brings the item to that storage.</summary>
@@ -1164,7 +1165,7 @@ namespace StorageNetwork
         }
 
         private HashSet<Tag> Surplus(List<IDrive> drives) => reserve <= 0f ? Goods
-            : new HashSet<Tag>(Goods.Where(tag => drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag)) > reserve));
+            : new HashSet<Tag>(Goods.Where(tag => Ledger.InDrives(drives, tag) > reserve));
 
         public string SliderTitleKey => ModStrings.ReserveTitleKey;
         public string SliderUnits => STRINGS.UI.UNITSUFFIXES.MASS.KILOGRAM;

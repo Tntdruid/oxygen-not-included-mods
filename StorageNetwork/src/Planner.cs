@@ -10,16 +10,34 @@ namespace StorageNetwork
         public object Source;
         /// <summary>The player wants another material for it. Never ordered, but what is already queued still counts.</summary>
         public bool Barred;
+        /// <summary>The machine cannot work at all until the player has done something else. What is queued there does not count either.</summary>
+        public bool Locked;
         /// <summary>The player wants to keep what is left of the ingredients, so for now it counts as lacking them.</summary>
         public bool Reserved;
         /// <summary>Kind and mass for one batch.</summary>
-        public readonly Dictionary<int, float> Needs = new Dictionary<int, float>(), Gives = new Dictionary<int, float>();
+        public readonly Dictionary<int, float> Needs, Gives;
 
         /// <summary>
         /// Liquids and gases it takes through the machine's own pipe, so the network neither has nor brings them. A machine
         /// that gets them from the network has them in <see cref="Needs"/>.
         /// </summary>
-        public readonly HashSet<int> Piped = new HashSet<int>();
+        public readonly HashSet<int> Piped;
+
+        public Craft()
+        {
+            Needs = new Dictionary<int, float>();
+            Gives = new Dictionary<int, float>();
+            Piped = new HashSet<int>();
+        }
+
+        /// <summary>The same recipe on another machine. What goes in and out is shared, and must not be changed.</summary>
+        public Craft(Craft same)
+        {
+            Source = same.Source;
+            Needs = same.Needs;
+            Gives = same.Gives;
+            Piped = same.Piped;
+        }
 
         public void Need(int kind, float mass, Form form)
         {
@@ -78,13 +96,14 @@ namespace StorageNetwork
 
         // Recipes that lead to each other in many ways could take for ever to follow.
         private int steps;
-        private readonly List<ICrafter> crafters;
         private readonly Func<int, float> stock;
         private readonly Dictionary<int, float> free = new Dictionary<int, float>(), coming = new Dictionary<int, float>();
 
+        /// <summary>Which recipes make each kind. Asked for again and again while it follows a chain of ingredients.</summary>
+        private readonly Dictionary<int, List<(ICrafter crafter, Craft craft)>> makers = new Dictionary<int, List<(ICrafter crafter, Craft craft)>>();
+
         public Planner(List<ICrafter> crafters, Func<int, float> stock)
         {
-            this.crafters = crafters;
             this.stock = stock;
             foreach (ICrafter crafter in crafters)
             {
@@ -93,6 +112,14 @@ namespace StorageNetwork
                 foreach (Craft craft in crafter.Crafts)
                 {
                     products.UnionWith(craft.Gives.Keys);
+                    if (!craft.Barred && !craft.Locked)
+                        foreach (int kind in craft.Gives.Keys)
+                        {
+                            if (craft.Net(kind) <= Epsilon) continue;
+                            if (!makers.TryGetValue(kind, out List<(ICrafter crafter, Craft craft)> list)) makers[kind] = list = new List<(ICrafter crafter, Craft craft)>();
+                            list.Add((crafter, craft));
+                        }
+                    if (craft.Locked) continue;
                     int queued = crafter.Queued(craft);
                     if (queued == 0) continue;
                     foreach (KeyValuePair<int, float> give in craft.Gives)
@@ -133,12 +160,9 @@ namespace StorageNetwork
         public static HashSet<int> Products(IEnumerable<ICrafter> crafters, Func<Craft, bool> known) => new HashSet<int>(
             crafters.SelectMany(crafter => crafter.Crafts).Where(known).SelectMany(craft => craft.Gives.Keys.Where(kind => craft.Net(kind) > Epsilon)));
 
-        private IEnumerable<(ICrafter crafter, Craft craft)> Makers(int kind)
-        {
-            foreach (ICrafter crafter in crafters)
-                foreach (Craft craft in crafter.Crafts)
-                    if (!craft.Barred && craft.Net(kind) > Epsilon) yield return (crafter, craft);
-        }
+        private static readonly List<(ICrafter crafter, Craft craft)> Nobody = new List<(ICrafter crafter, Craft craft)>();
+
+        private List<(ICrafter crafter, Craft craft)> Makers(int kind) => makers.TryGetValue(kind, out List<(ICrafter crafter, Craft craft)> list) ? list : Nobody;
 
         /// <summary>A crusher gets half the metal out of the ore that a smelter does, so it only gets ore when no smelter is running.</summary>
         private bool Wasteful(Craft craft, int kind, List<(ICrafter crafter, Craft craft)> makers) => makers.Exists(other =>
@@ -181,10 +205,17 @@ namespace StorageNetwork
             lacking = kind;
             // Of the same dish with water or with something else, the one whose liquid is in the machine. Then
             // the most plentiful ingredients first, so rare ones are spared, then the machine with the least to do.
-            var all = Makers(kind).ToList();
+            List<(ICrafter crafter, Craft craft)> all = Makers(kind);
+            // A machine is often there with many recipes, and its queue is the same for all of them.
+            var queues = new Dictionary<ICrafter, int>();
+            int Queue(ICrafter crafter)
+            {
+                if (!queues.TryGetValue(crafter, out int queue)) queues[crafter] = queue = crafter.Crafts.Sum(c => Math.Abs(crafter.Queued(c)));
+                return queue;
+            }
             var makers = all.Where(m => !Wasteful(m.craft, kind, all)).OrderByDescending(m => m.craft.Piped.All(liquid => m.crafter.Holds(liquid) > Epsilon))
                 .ThenByDescending(m => Math.Min(Possible(m.craft), 1000))
-                .ThenBy(m => m.crafter.Crafts.Sum(c => Math.Abs(m.crafter.Queued(c)))).ToList();
+                .ThenBy(m => Queue(m.crafter)).ToList();
             if (makers.Count == 0) return CraftState.NoRecipe;
             bool making = false, full = false;
             foreach ((ICrafter crafter, Craft craft) in makers)
@@ -243,7 +274,7 @@ namespace StorageNetwork
                     blocked = tried && blocked != deeper ? need.Key : deeper;
                     tried = true;
                 }
-                if (!tried && blocked == 0 && !Makers(need.Key).Any()) blocked = need.Key;
+                if (!tried && blocked == 0 && Makers(need.Key).Count == 0) blocked = need.Key;
                 path.Remove(need.Key);
                 if (blocked != 0) return blocked;
             }

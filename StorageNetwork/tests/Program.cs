@@ -503,6 +503,14 @@ Check("nothing is taken without power left", Network.HeatOut(300f, 250f, 10f, -1
     stock = new Dictionary<int, float> { [Ore] = 1000 };
     Check("a missing raw material is named and nothing is started", Plan(stock, Steel, 10, out int lacking, refinery, kiln) == CraftState.Missing
         && lacking == Coal && refinery.Total == 0);
+    // Like Lime from Fossil from Diamond.
+    var forge = new Crafter(steel); var mine = new Crafter(carbon);
+    var goods = new Dictionary<int, float> { [Iron] = 100, [Coal] = 1000 };
+    carbon.Locked = true; mine.Queue["carbon"] = 3;
+    Check("a locked machine gets no orders, and its queue does not count", Plan(goods, Steel, 10, out lacking, forge, mine) == CraftState.Missing
+        && lacking == Carbon && mine.Queue["carbon"] == 3 && forge.Total == 0);
+    carbon.Locked = false; mine.Queue["carbon"] = 0;
+    Check("once it is open it makes what is missing", Plan(goods, Steel, 10, out _, forge, mine) == CraftState.Making && mine.Queue["carbon"] == 1);
     Check("an ingredient that could be made from several things, all missing, is named itself",
         Plan(new() { [Iron] = 100 }, Steel, 10, out lacking, new Crafter(steel), new Crafter(carbon, Recipe("wood", new[] { (Plant, 20f) }, new[] { (Carbon, 10f) }))) == CraftState.Missing && lacking == Carbon);
     Dictionary<int, float> Gaps(float inside, float drives, float terminals) =>
@@ -685,6 +693,39 @@ Check("nothing is taken without power left", Network.HeatOut(300f, 250f, 10f, -1
     double total = drives.Sum(d => d.Total) + ins.Sum(p => p.Pile.Values.Sum(v => (double)v)) + outs.Sum(e => e.Got);
     Check("5000 random steps keep the mass", Math.Abs(total - 2000) < 0.5 && fits);
 }
+{
+    // A chain of ingredients where each can be made in several ways. The Autocrafter looked through every recipe of every machine at each step.
+    var crafts = new List<Craft>();
+    for (int kind = 1; kind <= 8; kind++)
+        for (int way = 0; way < 4; way++)
+        {
+            var craft = new Craft { Source = kind + "/" + way };
+            craft.Need(kind + 1, 1, Form.Solid);
+            craft.Need(100 + 10 * kind + way, 1, Form.Solid);
+            craft.Give(kind, 1, Form.Solid);
+            crafts.Add(craft);
+        }
+    var shop = new Crafter(crafts.ToArray());
+    CraftState state = new Planner(new List<ICrafter> { shop }, k => 0).Keep(1, 0, 5, out int _);
+    Check("a long chain that cannot be made does not read all recipes at every step", state == CraftState.Missing && shop.Read <= 10);
+}
+{
+    var tally = new Tally<string>();
+    Check("never counted", tally.Due(0));
+    tally.Begin(100);
+    tally.Add("Iron", 30); tally.Add("Iron", 20); tally.Add("Coal", 5);
+    Check("counts piles together", tally.Of("Iron") == 50 && tally.Total == 55 && tally.Has("Coal") && !tally.Has("Gold") && tally.Of("Gold") == 0);
+    Check("good for a second", !tally.Due(100.9f) && tally.Due(101) && tally.Due(50));
+    tally.Add("Coal", -5); tally.Add("Gold", 7);
+    Check("what the network moves is noted at once", !tally.Has("Coal") && tally.Of("Gold") == 7 && tally.Total == 57);
+    tally.Add("Gold", -9);
+    Check("never below nothing", !tally.Has("Gold") && tally.Total == 50);
+    var both = new Tally<string>();
+    both.Add(tally); both.Add(tally);
+    Check("several storages together", both.Of("Iron") == 100 && both.Total == 100);
+    tally.Begin(101);
+    Check("a new count starts from nothing", tally.Total == 0 && !tally.Has("Iron") && !tally.Due(101.5f));
+}
 Console.WriteLine(failed == 0 ? "All tests passed" : failed + " failed");
 return failed;
 
@@ -718,7 +759,7 @@ class Drive : IDrive
     public bool DeletesSurplus { get; set; }
     /// <summary>Then it takes other kinds too, as a Disk Drive does.</summary>
     public bool Collects { get; set; }
-    public List<IOffer> Stored() => Pile.Where(p => p.Value > 0).Select(p => (IOffer)new Importer.Offer { From = Pile, Kind = p.Key, Form = Form }).ToList();
+    public List<IOffer> Stored(Func<int, bool> wanted) => Pile.Where(p => p.Value > 0 && wanted(p.Key)).Select(p => (IOffer)new Importer.Offer { From = Pile, Kind = p.Key, Form = Form }).ToList();
     public int Wants(int kind) => Emptying ? 0 : Chosen.Count == 0 ? 1 : Chosen.Contains(kind) ? 2 : Collects ? 1 : 0;
     public List<IOffer> Misplaced() => Pile.Where(p => p.Value > 0 && Wants(p.Key) == 0).Select(p => (IOffer)new Importer.Offer { From = Pile, Kind = p.Key, Form = Form }).ToList();
     public Drive(float capacity, params int[] cells) { this.capacity = capacity; Cells = cells; }
@@ -749,10 +790,13 @@ class Crafter : ICrafter
 {
     public readonly Dictionary<string, int> Queue = new();
     public readonly Dictionary<int, float> Inside = new(), Finished = new();
-    public List<Craft> Crafts { get; }
+    private readonly List<Craft> crafts;
+    /// <summary>How often the whole list was gone through.</summary>
+    public int Read;
+    public List<Craft> Crafts { get { Read++; return crafts; } }
     public bool Ready { get; set; } = true;
     public int Total => Queue.Values.Sum();
-    public Crafter(params Craft[] crafts) { Crafts = crafts.ToList(); foreach (Craft c in crafts) Queue[(string)c.Source] = 0; }
+    public Crafter(params Craft[] crafts) { this.crafts = crafts.ToList(); foreach (Craft c in crafts) Queue[(string)c.Source] = 0; }
     public int Queued(Craft craft) => Queue[(string)craft.Source];
     public float Holds(int kind) => Inside.GetValueOrDefault(kind);
     public float Waiting(int kind) => Finished.GetValueOrDefault(kind);

@@ -87,7 +87,8 @@ namespace StorageNetwork
         /// <summary>Gathers what is chosen for it from the other drives.</summary>
         bool Collects { get; }
         /// <summary>What a gathering drive may take from it.</summary>
-        List<IOffer> Stored();
+        /// <param name="wanted">Asked once for each kind, and not for each of the many piles.</param>
+        List<IOffer> Stored(Func<int, bool> wanted);
     }
 
     /// <summary>Something an importer can take.</summary>
@@ -171,6 +172,47 @@ namespace StorageNetwork
                 return false;
             }
         }
+    }
+
+    /// <summary>How much there is of each kind, counted now and then and corrected in between.</summary>
+    public sealed class Tally<T>
+    {
+        /// <summary>Seconds of game time.</summary>
+        public const float MaxAge = 1f;
+
+        private readonly Dictionary<T, float> masses = new Dictionary<T, float>();
+        private float counted = float.NegativeInfinity;
+
+        public float Total { get; private set; }
+        public IEnumerable<T> Kinds => masses.Keys;
+
+        /// <summary>Also when the clock has gone back, as it does when an older save is loaded.</summary>
+        public bool Due(float now) => now < counted || now - counted >= MaxAge;
+
+        /// <summary>Starts a new count.</summary>
+        public void Begin(float now)
+        {
+            masses.Clear();
+            Total = 0f;
+            counted = now;
+        }
+
+        public void Add(T kind, float mass)
+        {
+            masses.TryGetValue(kind, out float before);
+            float after = Math.Max(0f, before + mass);
+            Total += after - before;
+            if (mass < 0f && after <= Network.Epsilon) { Total -= after; masses.Remove(kind); }
+            else masses[kind] = after;
+        }
+
+        public void Add(Tally<T> other)
+        {
+            foreach (KeyValuePair<T, float> kind in other.masses) Add(kind.Key, kind.Value);
+        }
+
+        public bool Has(T kind) => masses.ContainsKey(kind);
+        public float Of(T kind) => masses.TryGetValue(kind, out float mass) ? mass : 0f;
     }
 
     /// <summary>What there was of everything in the last cycles, to see how fast it comes and goes.</summary>
@@ -570,8 +612,7 @@ namespace StorageNetwork
             List<IDrive> collectors = all.FindAll(d => d.Collects && d != drive);
             if (collectors.Count == 0) return;
             var rooms = new Rooms(collectors);
-            List<IOffer> strays = drive.Stored().FindAll(offer => drive.Wants(offer.Kind) < 2
-                && collectors.Exists(d => d.Form == offer.Form && Collects(d, offer.Kind) && rooms.Of(d) > Epsilon));
+            List<IOffer> strays = drive.Stored(kind => drive.Wants(kind) < 2 && collectors.Exists(d => d.Form == drive.Form && Collects(d, kind) && rooms.Of(d) > Epsilon));
             if (strays.Count > 0) Distribute(collectors, strays, gather: true);
         }
 

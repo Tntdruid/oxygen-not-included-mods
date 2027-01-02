@@ -131,7 +131,7 @@ namespace StorageNetwork
         private float InDrives(Tag tag)
         {
             Group group = Group;
-            return group == null || !group.Online ? 0f : group.Drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag));
+            return group == null || !group.Online ? 0f : Ledger.InDrives(group.Drives, tag);
         }
 
         /// <summary>Burns for a moment, also while the network is down, and returns the watts.</summary>

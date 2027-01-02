@@ -103,7 +103,7 @@ namespace StorageNetwork
         private bool Spare(Tag tag)
         {
             Group group = Group;
-            return group != null && group.Drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag)) > Mathf.Max(reserve, Network.Epsilon);
+            return group != null && Ledger.InDrives(group.Drives, tag) > Mathf.Max(reserve, Network.Epsilon);
         }
 
         public List<IOffer> Offers()

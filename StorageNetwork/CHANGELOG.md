@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.1 (2027-01-02)
+
+- Changed: much less work for the game in a large network. The contents of a drive are counted once per second for the whole network, and not again for each item that each machine, generator and terminal asks about.
+- Changed: an Autocrafter no longer goes through all recipes of all machines for each ingredient, which gave a stutter every few seconds.
+- Fixed: an Autocrafter ordered Fossil from a Network Fossil Miner that was still locked, and said that it was being made. It leaves a locked one alone now, and says what is missing.
+
 ## 0.22.0 (2027-01-02)
 
 - New: Network Fossil Miner. Turns 1 kg of Diamond into 100 kg of Fossil, for Lime and steel, without duplicants and at half the speed of the game's own mine. Works only when the Ancient Specimen and the three smaller fossil sites have been excavated.

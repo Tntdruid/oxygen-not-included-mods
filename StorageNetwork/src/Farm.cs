@@ -98,7 +98,7 @@ namespace StorageNetwork
         private float InDrives(Tag tag)
         {
             Group group = Group;
-            return group == null ? 0f : group.Drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag));
+            return group == null ? 0f : Ledger.InDrives(group.Drives, tag);
         }
 
         public List<IWish> Wishes()

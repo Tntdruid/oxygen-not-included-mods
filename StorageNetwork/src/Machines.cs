@@ -23,6 +23,8 @@ namespace StorageNetwork
         /// <summary>An Autocrafter only uses the materials that are marked in the recipe window.</summary>
         [Serialize] private bool onlyMarked;
         public bool OnlyMarked => onlyMarked;
+        /// <summary>It cannot work until the player has done something else first.</summary>
+        public virtual bool Locked => false;
 
         protected override string Idle => "";
         protected override bool NeedsBuilding => false;
@@ -150,7 +152,7 @@ namespace StorageNetwork
             Group group = Group;
             if (group == null) return 0f;
             float unit = FetchChore.GetMassPerUnit(tag);
-            return group.Drives.Sum(drive => ((Drive)drive).Storage.GetMassAvailable(tag)) / (unit > 0f ? unit : 1f);
+            return Ledger.InDrives(group.Drives, tag) / (unit > 0f ? unit : 1f);
         }
     }
 
