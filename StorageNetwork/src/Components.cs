@@ -382,10 +382,28 @@ namespace StorageNetwork
             ShareId(Inbox);
         }
 
+        private static readonly Tag Oxygen = SimHashes.Oxygen.CreateTag();
+
+        /// <summary>
+        /// Without canisters in reach, bionic duplicants look for air everywhere they can go, which takes the game a long time.
+        /// So there is always some here, without choosing it.
+        /// </summary>
+        private float OxygenForBionics
+        {
+            get
+            {
+                int home = BuildSites.Home(this.GetMyWorld()), bionics = 0;
+                foreach (MinionIdentity dupe in global::Components.LiveMinionIdentities.Items)
+                    if (dupe != null && dupe.model == GameTags.Minions.Models.Bionic && BuildSites.Home(dupe.GetMyWorld()) == home) bionics++;
+                return Network.OxygenFor(bionics, BionicOxygenTankMonitor.OXYGEN_TANK_CAPACITY_KG);
+            }
+        }
+
         private Dictionary<Tag, float> SiteNeeds => BuildSites.Needs(BuildSites.Home(this.GetMyWorld()));
 
         protected override string DescribeTarget() => ModStrings.TerminalTarget
             + (forSites.Count == 0 || !Online ? "" : "\n" + string.Format(ModStrings.ForBuilders, string.Join(", ", forSites.Take(4).Select(tag => tag.ProperName())) + (forSites.Count > 4 ? " ..." : "")))
+            + (!Online || Accepted.Contains(Oxygen) || Storage.GetMassAvailable(Oxygen) <= Network.Epsilon || OxygenForBionics <= 0f ? "" : "\n" + ModStrings.ForBionics)
             + (!takesDeliveries || !Online ? "" : "\n" + (deliveries.Open ? ModStrings.TakesDeliveries : ModStrings.NoRoomForDeliveries));
 
         public List<IOffer> Offers()
@@ -394,6 +412,7 @@ namespace StorageNetwork
             Machine.CollectStored(Inbox, offers);
             var staying = new HashSet<Tag>(Accepted);
             staying.UnionWith(SiteNeeds.Keys);
+            if (OxygenForBionics > 0f) staying.Add(Oxygen);
             Machine.CollectReturns(Storage, staying, offers);
             return offers;
         }
@@ -402,7 +421,11 @@ namespace StorageNetwork
         {
             var wishes = new List<IWish>();
             forSites = Machine.CollectForSites(Storage, SiteNeeds, Accepted, keep, Group.Drives, wishes);
-            if (Accepted.Count > 0) Machine.CollectRefills(Storage, Accepted, keep, Group.Drives, wishes);
+            float oxygen = OxygenForBionics;
+            var ready = new HashSet<Tag>(Accepted);
+            if (oxygen > 0f) ready.Add(Oxygen);
+            if (ready.Count > 0)
+                Machine.CollectRefills(Storage, ready, tag => Mathf.Max(Accepted.Contains(tag) ? keep : 0f, tag == Oxygen ? oxygen : 0f), Group.Drives, wishes);
             return wishes;
         }
 

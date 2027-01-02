@@ -292,13 +292,16 @@ namespace StorageNetwork
         }
 
         /// <summary>The chosen items a terminal is short of and the network has in stock.</summary>
-        public static void CollectRefills(Storage storage, HashSet<Tag> accepted, float keep, List<IDrive> drives, List<IWish> wishes)
+        public static void CollectRefills(Storage storage, HashSet<Tag> accepted, float keep, List<IDrive> drives, List<IWish> wishes) =>
+            CollectRefills(storage, accepted, tag => keep, drives, wishes);
+
+        public static void CollectRefills(Storage storage, HashSet<Tag> accepted, System.Func<Tag, float> keep, List<IDrive> drives, List<IWish> wishes)
         {
             HashSet<Tag> stock = Stocked(drives, accepted);
             float room = storage.RemainingCapacity();
             foreach (Tag tag in stock)
             {
-                float mass = Mathf.Min(room, Network.Refill(storage.GetMassAvailable(tag), keep, FetchChore.GetMassPerUnit(tag)));
+                float mass = Mathf.Min(room, Network.Refill(storage.GetMassAvailable(tag), keep(tag), FetchChore.GetMassPerUnit(tag)));
                 if (mass <= Network.Epsilon) continue;
                 room -= mass;
                 wishes.Add(new Wish(storage, tag, mass, accepted, null, null));

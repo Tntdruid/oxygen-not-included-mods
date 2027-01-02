@@ -174,6 +174,10 @@ namespace StorageNetwork
         public const string PressRecipe = "Presses {0} into {1}.";
         public const string PressTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKPRESS.TITLE";
         public const string PressTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKPRESS.TOOLTIP";
+        public const string Backup = "Backup: {0}";
+        public const string NoBackup = "None";
+        public const string BackupTooltip = "Choose which of the chosen fuels is the backup. It is only burned while the drives have none of the others. Each click takes the next one.";
+        public const string OnBackup = "Runs on the backup fuel";
         public const string NoFuelChosen = "No fuel chosen: pick one in the list";
         public const string MakesPower = "Makes {0} from {1}";
         public const string VentsWaste = "No room in the drives: waste goes into the room";
@@ -230,6 +234,7 @@ namespace StorageNetwork
         public const string Missing = "Chosen items are not in stock";
         public const string Working = "Moving items";
         public const string NoFilter = "Choose the items to move";
+        public const string ForBionics = "Has Oxygen ready for Bionic Duplicants";
         public const string ForBuilders = "For building sites: {0}";
         public const string NoneKept = "Tick the items to keep ready here";
         public const string NoneCrafted = "Tick the items to keep in stock";
@@ -1067,7 +1072,7 @@ namespace StorageNetwork
             ModStrings.AddBuilding(TerminalConfig.ID, "Storage Terminal",
                 "Ask, and it shall be dispensed.",
                 "Pick-up point for a Storage Network. Its list shows and searches everything in the network, also liquids and gases, which come in bottles. Keeps the chosen items "
-                + "ready for Duplicants and Auto-Sweepers, and sends back what is no longer chosen. Brings what building sites lack by itself. Can also take in everything that lies loose, bottles too.");
+                + "ready for Duplicants and Auto-Sweepers, and sends back what is no longer chosen. Brings what building sites lack, and Oxygen for Bionic Duplicants, by itself. Can also take in everything that lies loose, bottles too.");
             Strings.Add(ModStrings.LinkTitleKey, "Channel");
             Strings.Add(ModStrings.LinkTooltipKey, "All powered Network Links on the same channel make one network, also between planetoids.");
             ModStrings.AddBuilding(LinkConfig.ID, "Network Link",

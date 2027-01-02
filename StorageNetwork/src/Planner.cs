@@ -46,8 +46,8 @@ namespace StorageNetwork
             return gives - needs;
         }
 
-        /// <summary>How much of a kind comes out of each kilogram that goes in.</summary>
-        public float Yield(int kind) => Net(kind) / Math.Max(Network.Epsilon, Needs.Values.Sum());
+        /// <summary>How much of a kind comes out of each kilogram of these ingredients.</summary>
+        public float Yield(int kind, IEnumerable<int> ingredients) => Net(kind) / Math.Max(Network.Epsilon, ingredients.Sum(need => Needs[need]));
     }
 
     public interface ICrafter
@@ -141,10 +141,20 @@ namespace StorageNetwork
         }
 
         /// <summary>A crusher gets half the metal out of the ore that a smelter does, so it only gets ore when no smelter is running.</summary>
-        private static bool Wasteful(Craft craft, int kind, List<(ICrafter crafter, Craft craft)> makers) => makers.Exists(other =>
-            other.crafter.Ready && other.craft.Yield(kind) > craft.Yield(kind) * 1.01f
-            && other.craft.Piped.All(liquid => other.crafter.Holds(liquid) > Epsilon)
-            && craft.Needs.Count == other.craft.Needs.Count && craft.Needs.Keys.All(other.craft.Needs.ContainsKey));
+        private bool Wasteful(Craft craft, int kind, List<(ICrafter crafter, Craft craft)> makers) => makers.Exists(other =>
+            other.crafter.Ready && Better(other.craft, craft, kind) && other.craft.Piped.All(liquid => other.crafter.Holds(liquid) > Epsilon));
+
+        /// <summary>
+        /// Gets more out of the same ingredients. It may take something on top of them, such as the coal that some mods add to
+        /// smelting, when there is enough of that and it gets a good deal more.
+        /// </summary>
+        private bool Better(Craft other, Craft craft, int kind)
+        {
+            if (!craft.Needs.Keys.All(other.Needs.ContainsKey)) return false;
+            List<KeyValuePair<int, float>> extra = other.Needs.Where(need => !craft.Needs.ContainsKey(need.Key)).ToList();
+            if (extra.Count > 0 && (other.Reserved || extra.Any(need => Free(need.Key) + Epsilon < need.Value))) return false;
+            return other.Yield(kind, craft.Needs.Keys) > craft.Yield(kind, craft.Needs.Keys) * (extra.Count > 0 ? 1.25f : 1.01f);
+        }
 
         private int Possible(Craft craft)
         {

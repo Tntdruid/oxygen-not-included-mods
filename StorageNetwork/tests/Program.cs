@@ -129,11 +129,21 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("a small generator with the same yield does not replace the strong one", !Network.BetterGenerator(666.6667f, 2f / 3f, 2000, 2) && Network.BetterGenerator(2000, 2, 666.6667f, 2f / 3f)
         && !Network.BetterGenerator(266.7f, 0.03f, 800, 0.09f));
     Check("a generator with a better yield does", Network.BetterGenerator(1000, 0.5f, 2000, 2) && !Network.BetterGenerator(2000, 2, 1000, 0.5f));
+    string Pick(string current, string backup, params (string, float, float)[] fuels) => Network.PickFuel(fuels.ToList(), current, backup);
+    Check("a generator takes its backup last, even if there is more of it", Pick(null, "H2", ("H2", 50, 9000), ("Oil", 0, 20)) == "Oil");
+    Check("it runs on the backup when the other is used up", Pick("Oil", "H2", ("H2", 0, 9000), ("Oil", 0.5f, 0.4f)) == "H2");
+    Check("it goes back to the better fuel, but not for a few drops", Pick("H2", "H2", ("H2", 50, 9000), ("Oil", 0, 99)) == "H2"
+        && Pick("H2", "H2", ("H2", 50, 9000), ("Oil", 0, 100)) == "Oil");
+    Check("without a backup it stays with one fuel, then takes the one that lasts longest", Pick("Oil", null, ("H2", 0, 9000), ("Oil", 0, 2)) == "Oil"
+        && Pick("Oil", null, ("Coal", 0, 10), ("H2", 0, 9000), ("Oil", 0, 0)) == "H2");
+    Check("without any fuel it waits for another than the backup, and with none chosen for nothing", Pick("H2", "H2", ("H2", 0, 0), ("Oil", 0, 0)) == "Oil" && Pick("H2", "H2") == null);
     Check("a generator starts when the batteries are low, and goes on until they are nearly full", !Network.Charging(false, 0.6f, 0.5f) && Network.Charging(false, 0.4f, 0.5f)
         && Network.Charging(true, 0.9f, 0.5f) && !Network.Charging(true, 0.96f, 0.5f));
     Check("at 0 % it still saves empty batteries, and at 100 % it can rest", Network.Charging(false, 0, 0) && !Network.Charging(false, 0.1f, 0) && !Network.Charging(false, 1, 1) && Network.Charging(false, 0.9f, 1));
 }
 {
+    Check("no oxygen is taken from the drives without bionic duplicants", Network.OxygenFor(0, 240) == 0);
+    Check("one tank for one of them, and two are enough for many", Network.OxygenFor(1, 240) == 240 && Network.OxygenFor(12, 240) == 480);
     Check("a building site gets the last kilograms too", Network.ForSites(800, 1, 10000) == 800 && Network.ForSites(0, 1, 10000) == 0);
     Check("a large plan comes in portions, and shares the terminal with other materials", Network.ForSites(50000, 1, 10000) == 2000 && Network.ForSites(800, 1, 300) == 300 && Network.ForSites(800, 1, 0) == 0);
     Check("building materials in pieces come as whole ones", Network.ForSites(25, 10, 10000) == 30 && Network.ForSites(20, 10, 10000) == 20);
@@ -491,6 +501,13 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     smelter = new Crafter(melt) { Ready = false };
     Plan(new Dictionary<int, float> { [Ore] = 9000 }, Iron, 900, out _, crusher, smelter);
     Check("but it is used when the smelter has no power", crusher.Total == Planner.MaxBatches);
+    Craft withCoal = Recipe("withCoal", new[] { (Ore, 10f), (Coal, 2f) }, new[] { (Iron, 7f) });
+    crusher = new Crafter(iron); smelter = new Crafter(withCoal);
+    Plan(new() { [Ore] = 1000, [Coal] = 100 }, Iron, 20, out _, crusher, smelter);
+    Check("a smelter that also takes coal still goes before the crusher", crusher.Total == 0 && smelter.Total == 3);
+    crusher = new Crafter(iron); smelter = new Crafter(withCoal);
+    Plan(new() { [Ore] = 1000 }, Iron, 20, out _, crusher, smelter);
+    Check("but not without coal", crusher.Total == 4 && smelter.Total == 0);
     Craft withWater = Recipe("water", new[] { (Ore, 75f) }, new[] { (Plant, 1f) }), withMucus = Recipe("mucus", new[] { (Ore, 75f) }, new[] { (Plant, 1f) });
     const int Water = 21, Mucus = 22;
     withWater.Need(Water, 75, Form.Liquid); withMucus.Need(Mucus, 75, Form.Liquid); withWater.Give(Mucus, 5, Form.Liquid);

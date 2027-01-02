@@ -59,8 +59,13 @@ namespace StorageNetwork
         /// <summary>It starts when the batteries have less than this, from 0 to 1.</summary>
         [Serialize] private float start = 0.5f;
 
+        /// <summary>The fuel that is only used while there is no other, if the player has chosen one.</summary>
+        [Serialize] private Tag backup = Tag.Invalid;
+
         private Operational operational;
         private Tag current = Tag.Invalid;
+        /// <summary>It is fetched while the other still burns.</summary>
+        private Tag next = Tag.Invalid;
         private bool charging, vents;
         private string shown;
         private float charge = -1f;
@@ -82,14 +87,28 @@ namespace StorageNetwork
         {
             operational = GetComponent<Operational>();
             Subscribe((int)GameHashes.CopySettings, OnCopySettings);
+            Subscribe((int)GameHashes.RefreshUserMenu, OnMenu);
             base.OnSpawn();
         }
 
         private void OnCopySettings(object data)
         {
             var source = (data as GameObject)?.GetComponent<GeneratorPort>();
-            if (source != null) start = source.start;
+            if (source == null) return;
+            start = source.start;
+            backup = source.backup;
         }
+
+        private bool HasBackup => backup.IsValid && Accepted.Count > 1 && Accepted.Contains(backup);
+
+        /// <summary>Each click takes the next of the chosen fuels, and after the last one none.</summary>
+        private void OnMenu(object data) => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            "action_switch_toggle", string.Format(ModStrings.Backup, HasBackup ? backup.ProperNameStripLink() : ModStrings.NoBackup), () =>
+            {
+                List<Tag> chosen = Accepted.Where(Fuel.All.ContainsKey).OrderBy(tag => tag.ProperNameStripLink()).ToList();
+                int at = HasBackup ? chosen.IndexOf(backup) + 1 : 0;
+                backup = chosen.Count > 1 && at < chosen.Count ? chosen[at] : Tag.Invalid;
+            }, Action.NumActions, null, null, null, ModStrings.BackupTooltip));
 
         protected override void Refresh()
         {
@@ -99,13 +118,13 @@ namespace StorageNetwork
             Look.Play(this, anim);
         }
 
-        /// <summary>Stays with one fuel until it is used up, then takes the one that lasts longest.</summary>
         public void Sim1000ms(float dt)
         {
-            if (Burning != null && Accepted.Contains(current) && (Seconds(current, Storage.GetMassAvailable(current)) >= 1f || InDrives(current) > 0f)) return;
-            current = Accepted.Where(Fuel.All.ContainsKey)
-                .OrderByDescending(tag => Seconds(tag, Storage.GetMassAvailable(tag)) >= 1f).ThenByDescending(tag => Seconds(tag, InDrives(tag))).FirstOrDefault();
+            next = Network.PickFuel(Accepted.Where(Fuel.All.ContainsKey).Select(tag => (tag, InHere(tag), Seconds(tag, InDrives(tag)))).ToList(), current, HasBackup ? backup : Tag.Invalid);
+            if (Burning == null || !Accepted.Contains(current) || InHere(current) < 1f || (next.IsValid && InHere(next) >= 1f)) current = next;
         }
+
+        private float InHere(Tag tag) => Seconds(tag, Storage.GetMassAvailable(tag));
 
         private static float Seconds(Tag tag, float mass) => mass / Fuel.All[tag].Rate;
 
@@ -165,16 +184,14 @@ namespace StorageNetwork
         public List<IOffer> Offers()
         {
             var offers = new List<IOffer>();
-            Machine.CollectReturns(Storage, new HashSet<Tag> { current }, offers);
+            Machine.CollectReturns(Storage, new HashSet<Tag> { current, next }, offers);
             return offers;
         }
 
         public List<IWish> Wishes()
         {
             var wishes = new List<IWish>();
-            Fuel fuel = Burning;
-            if (fuel != null && Accepted.Contains(current) && Seconds(current, Storage.GetMassAvailable(current)) <= Buffer / 2f)
-                Machine.CollectNeed(Storage, current, fuel.Rate * Buffer, wishes);
+            if (next.IsValid && Accepted.Contains(next) && InHere(next) <= Buffer / 2f) Machine.CollectNeed(Storage, next, Fuel.All[next].Rate * Buffer, wishes);
             return wishes;
         }
 
@@ -184,7 +201,7 @@ namespace StorageNetwork
             text += "\n";
             if (!operational.GetFlag(LogicOperationalController.LogicOperationalFlag) || !GetComponent<BuildingEnabledButton>().IsEnabled) return text + ModStrings.SwitchedOff;
             if (Accepted.Count == 0) return text + ModStrings.NoFuelChosen;
-            if (Output > 0f) return text + string.Format(ModStrings.MakesPower, GameUtil.GetFormattedWattage(Output), current.ProperName()) + (vents ? "\n" + ModStrings.VentsWaste : "");
+            if (Output > 0f) return text + string.Format(ModStrings.MakesPower, GameUtil.GetFormattedWattage(Output), current.ProperName()) + (HasBackup && current == backup ? "\n" + ModStrings.OnBackup : "") + (vents ? "\n" + ModStrings.VentsWaste : "");
             if (!charging) return text + string.Format(ModStrings.BatteriesFull, GameUtil.GetFormattedPercent(charge * 100f), GameUtil.GetFormattedPercent(start * 100f));
             if (!operational.IsOperational) return text + ModStrings.NoWire;
             return text + string.Format(ModStrings.CraftLacks, string.Join(", ", Accepted.Select(tag => tag.ProperName())));

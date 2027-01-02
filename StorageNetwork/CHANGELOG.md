@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 (2027-01-02)
+
+- New: Storage Terminals always have oxygen ready for the Bionic Duplicants on their planetoid, two tanks in each, without choosing it. Before, when nothing was there to fetch, they looked for air everywhere, which made the game stutter badly.
+- New: the button "Backup" on a Network Generator. Choose one of its fuels, such as Hydrogen, and it is only burned while the drives have none of the others. It changes back when there is enough for 100 seconds of another.
+- A Network Generator changes fuel without a pause, and no longer waits for a fuel of which only a little comes in.
+- Fixed: with mods that add coal or the like to smelting, the Autocrafter also gave ore to a Network Crusher, which gets less metal out of it. Now the crusher only gets ore when no smelter runs, or when there is no coal.
+
 ## 0.17.0 (2027-01-01)
 
 - New: Network Atmo Suit Dock and Network Lead Suit Dock. They work like the one for Jet Suits, beside the checkpoint for their suit. The Storage Controller charges the battery of a Lead Suit.

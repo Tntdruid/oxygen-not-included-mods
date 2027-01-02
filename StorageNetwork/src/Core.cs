@@ -265,6 +265,24 @@ namespace StorageNetwork
             return Math.Abs(yield - other) <= 0.01f * Math.Max(yield, other) ? watts > otherWatts : yield > other;
         }
 
+        /// <summary>Seconds of a better fuel that must be there before a generator leaves its backup, so it does not go back and forth.</summary>
+        public const float BackFromBackup = 100f;
+
+        /// <summary>
+        /// Which fuel a generator burns. It stays with one until that is used up, then takes the one that lasts longest. The
+        /// backup is only used while there is nothing else.
+        /// </summary>
+        /// <param name="fuels">What may be burnt, with how many seconds of it are in the generator and in the drives.</param>
+        public static T PickFuel<T>(List<(T fuel, float here, float drives)> fuels, T current, T backup)
+        {
+            bool Same(T one, T other) => EqualityComparer<T>.Default.Equals(one, other);
+            bool Lasts((T fuel, float here, float drives) f) => f.here >= 1f || f.drives >= 1f;
+            if (fuels.Any(f => Same(f.fuel, current) && Lasts(f))
+                && (!Same(current, backup) || !fuels.Any(f => !Same(f.fuel, backup) && f.here + f.drives >= BackFromBackup))) return current;
+            return fuels.OrderByDescending(Lasts).ThenBy(f => Same(f.fuel, backup)).ThenByDescending(f => f.here >= 1f).ThenByDescending(f => f.drives)
+                .Select(f => f.fuel).FirstOrDefault();
+        }
+
         /// <summary>Whether a generator runs: from when the batteries are below its limit until they are nearly full, so it does not flicker.</summary>
         public static bool Charging(bool before, float charge, float start) => charge <= Epsilon || charge < (before ? Math.Max(start, 0.95f) : Math.Min(start, 0.95f));
 
@@ -552,6 +570,13 @@ namespace StorageNetwork
             if (unit > 0f && unit != 1f) keep = (float)(Math.Max(1.0, Math.Floor(keep / unit + Epsilon)) * unit);
             return stored < keep * 0.9f ? keep - stored : 0f;
         }
+
+        /// <summary>
+        /// How much oxygen a terminal has ready for bionic duplicants: enough for two of them at the same time. It is filled up
+        /// again at once, and the rest stays in the drives, where suit docks need it.
+        /// </summary>
+        /// <param name="tank">What one of them holds.</param>
+        public static float OxygenFor(int bionics, float tank) => Math.Min(bionics, 2) * tank;
 
         /// <summary>
         /// How much a terminal holds of one material for building sites. Unlike a refill it is exact, or the last kilograms would
