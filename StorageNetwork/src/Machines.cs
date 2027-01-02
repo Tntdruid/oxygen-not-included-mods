@@ -56,8 +56,30 @@ namespace StorageNetwork
         }
 
         // The machine plays its own animations.
-        protected override void Refresh() =>
+        protected override void Refresh()
+        {
             GetComponent<Operational>().SetFlag(Connected, Online && Fabricator.outStorage.MassStored() <= MostWaiting);
+            ShowWaiting(!HoldsBack());
+        }
+
+        /// <summary>The red "Waiting For Materials" of the game is no use while the machine waits because the player wants it to.</summary>
+        private void ShowWaiting(bool show)
+        {
+            if (!TryGetComponent(out ComplexFabricatorSM states) || states.waitingForMaterial_StatusItem != null == show) return;
+            // The game shows nothing in this state without one, and only looks at it on the way in.
+            states.waitingForMaterial_StatusItem = show ? Db.Get().BuildingStatusItems.FabricatorEmpty : null;
+            if (states.smi.GetCurrentState() != states.smi.sm.idle.waitingForMaterial) return;
+            states.smi.GoTo(states.smi.sm.idle.idleQueue);
+            states.smi.GoTo(states.smi.sm.idle.waitingForMaterial);
+        }
+
+        /// <summary>It stands still only to leave something in the network.</summary>
+        private bool HoldsBack()
+        {
+            if (!Online || Fabricator.CurrentWorkingOrder != null) return false;
+            List<ComplexRecipe> queued = Queued().ToList();
+            return queued.Count > 0 && queued.All(Reserves);
+        }
 
         public List<IOffer> Offers()
         {
@@ -76,8 +98,16 @@ namespace StorageNetwork
             return wishes;
         }
 
+        /// <summary>How much of an ingredient is to stay in the network for other uses.</summary>
+        protected virtual float Keeps(Tag ingredient) => TryGetComponent(out KeepInNetwork keep) ? keep.Of(ingredient) : 0f;
+
         /// <summary>True when what there is of an ingredient is to stay in the network for now.</summary>
-        protected virtual bool Reserved(Tag ingredient) => false;
+        private bool Reserved(Tag ingredient)
+        {
+            float keeps = Keeps(ingredient);
+            return keeps > 0f && InNetwork(ingredient) <= keeps;
+        }
+
         public bool Reserves(ComplexRecipe recipe) => recipe.ingredients.Any(need => Reserved(need.material));
 
         protected IEnumerable<ComplexRecipe> Queued() => Fabricator.GetRecipes().Where(Fabricator.IsRecipeQueued);
@@ -91,6 +121,11 @@ namespace StorageNetwork
                 case PortState.NoDrive: return ModStrings.NoDriveFor(form);
             }
             if (Fabricator.outStorage.MassStored() > MostWaiting) return ModStrings.ProductsWait;
+            if (HoldsBack())
+            {
+                List<Tag> kept = Queued().SelectMany(recipe => recipe.ingredients).Select(need => need.material).Distinct().Where(Reserved).ToList();
+                return ModStrings.Online + "\n" + string.Format(ModStrings.TerrariumReserved, GameUtil.GetFormattedMass(Keeps(kept[0])), string.Join(", ", kept.Select(tag => tag.ProperName())));
+            }
             List<Tag> lacking = Fabricator.CurrentWorkingOrder == null ? Lacking() : null;
             return ModStrings.Online + (onlyMarked ? "\n" + ModStrings.UsesMarked : "") + (lacking == null || lacking.Count == 0 ? "" : "\n" + string.Format(ModStrings.CraftLacks,
                 string.Join(", ", lacking.Select(tag => tag.ProperName()))));
@@ -352,6 +387,7 @@ namespace StorageNetwork
         protected override void Configure(NetworkFabricator machine)
         {
             machine.startsByItself = true;
+            machine.gameObject.AddOrGet<KeepInNetwork>().liquid = SimHashes.DirtyWater.CreateTag();
             Tag[] filters = ElementLoader.elements.Where(element => element.IsSolid && element.HasTag(GameTags.Filter)).Select(element => element.tag).ToArray();
             var needs = new[]
             {
@@ -408,6 +444,7 @@ namespace StorageNetwork
         {
             machine.startsByItself = true;
             machine.GetComponent<NetworkMachine>().form = Form.Liquid;
+            machine.gameObject.AddOrGet<KeepInNetwork>().liquid = SimHashes.Water.CreateTag();
             var needs = new[] { new ComplexRecipe.RecipeElement(SimHashes.Water.CreateTag(), 1f * Seconds) };
             var gives = new[]
             {

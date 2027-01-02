@@ -69,7 +69,7 @@ All are in Conveyance and need Solid Management (`SolidManagement`); all Large a
 - They need power and a cable, but no duplicants, pipes, coolant, gas, importers or exporters. Solids come from the Disk Drives, and liquids from the Liquid Drives; the products go back the same way.
 - Queue recipes on the machine as usual, or let an Autocrafter do it. The recipe list counts what is in the drives.
 - Recipes that other mods add to the same machines of the game are there too.
-- The Water Purifier and the Oil Well start by themselves with an endless queue. Set the queue of the recipe to a number, or switch the machine off, to keep some of the water.
+- The Water Purifier and the Oil Well start by themselves with an endless queue. "Liquid to Keep in Network" (0 to begin with, up to 50 t) keeps some of the water: they stop while the drives have no more than that.
 - Take a recipe out of the queue, and its ingredients go back to the network.
 - A machine stops when more than 500 kg of products wait for room in the drives.
 - The Smelter gives off its heat itself (32 kDTU/s), since it has no coolant, and so does the Polymer Press. Food from the Kitchen has no germs.

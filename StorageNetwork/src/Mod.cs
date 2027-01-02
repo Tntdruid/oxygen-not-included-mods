@@ -173,6 +173,7 @@ namespace StorageNetwork
         public const string NoEmptyBank = "Without a power bank: {0}. No empty one in reach";
         public const string PressRecipe = "Presses {0} into {1}.";
         public const string PressTitleKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKPRESS.TITLE";
+        public const string KeepLiquidTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKKEEP.TOOLTIP";
         public const string PressTooltipKey = "STRINGS.UI.UISIDESCREENS.STORAGENETWORKPRESS.TOOLTIP";
         public const string Backup = "Backup: {0}";
         public const string NoBackup = "None";
@@ -1149,6 +1150,7 @@ namespace StorageNetwork
                 "Makes the recipes of the Crafting Station, Textile Loom, Exosuit Forge and Apothecary, without Duplicants: suits, clothes, medicine and more. Takes the ingredients "
                 + "from a Storage Network and puts the products back.");
             Strings.Add(ModStrings.PressTitleKey, "Liquid to Keep in Network");
+            Strings.Add(ModStrings.KeepLiquidTooltipKey, "It only uses {0} while the network has more of it than this.");
             Strings.Add(ModStrings.PressTooltipKey, "It only uses a liquid while the network has more of it than this, so that there is some left for generators.");
             ModStrings.AddBuilding(PolymerPressConfig.ID, "Network Polymer Press",
                 "Squeezes oil until it gives up and becomes furniture.",
@@ -1378,7 +1380,7 @@ namespace StorageNetwork
         /// <summary>A building got another title while its panel is open.</summary>
         public static void Refresh(NetworkDevice device)
         {
-            if (shown != null && owner == device) shown.text = Strings.Get(((ISingleSliderControl)device).SliderTitleKey);
+            if (shown != null && owner == device) shown.text = Strings.Get(device.GetComponent<ISingleSliderControl>().SliderTitleKey);
         }
 
         public static void Postfix(SingleSliderSideScreen __instance, GameObject new_target)
@@ -1386,7 +1388,7 @@ namespace StorageNetwork
             if (new_target == null || __instance.sliderSets == null || __instance.sliderSets.Count == 0) return;
             SliderSet set = __instance.sliderSets[0];
             Transform found = set.valueSlider.transform.Find(LabelName);
-            bool ours = new_target.TryGetComponent(out NetworkDevice device) && device is ISingleSliderControl
+            bool ours = new_target.TryGetComponent(out NetworkDevice device) && new_target.GetComponent<ISingleSliderControl>() != null
                 && (new_target.TryGetComponent(out TreeFilterable _) || new_target.TryGetComponent(out NetworkFabricator _));
             if (!ours)
             {

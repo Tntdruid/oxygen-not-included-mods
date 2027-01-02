@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0 (2027-01-02)
+
+- New: "Liquid to Keep in Network" on the Network Water Purifier and the Network Oil Well, up to 50 t. They stop while the drives have no more Polluted Water, or Water, than that. It is 0 to begin with, as before.
+- The red "Waiting For Materials" is no longer shown on a machine that only waits because of "Liquid to Keep in Network".
+
 ## 0.18.0 (2027-01-02)
 
 - New: Storage Terminals always have oxygen ready for the Bionic Duplicants on their planetoid, two tanks in each, without choosing it. Before, when nothing was there to fetch, they looked for air everywhere, which made the game stutter badly.

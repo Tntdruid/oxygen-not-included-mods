@@ -23,16 +23,7 @@ namespace StorageNetwork
             if (source != null) reserve = source.reserve;
         }
 
-        protected override bool Reserved(Tag ingredient) => InNetwork(ingredient) <= reserve;
-
-        protected override string Describe()
-        {
-            if (reserve <= 0f || !Online || Fabricator.CurrentWorkingOrder != null) return base.Describe();
-            List<ComplexRecipe> queued = Queued().ToList();
-            if (queued.Count == 0 || !queued.All(Reserves)) return base.Describe();
-            return ModStrings.Online + "\n" + string.Format(ModStrings.TerrariumReserved, GameUtil.GetFormattedMass(reserve),
-                string.Join(", ", queued.SelectMany(recipe => recipe.ingredients).Select(need => need.material.ProperName()).Distinct()));
-        }
+        protected override float Keeps(Tag ingredient) => reserve;
 
         public string SliderTitleKey => ModStrings.PressTitleKey;
         public string SliderUnits => STRINGS.UI.UNITSUFFIXES.MASS.KILOGRAM;
