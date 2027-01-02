@@ -94,6 +94,7 @@ namespace MultiWire
             GeneratedBuildings.RemoveLoopingSounds(go);
             go.GetComponent<Building>().Def.BuildingUnderConstruction.GetComponent<Constructable>().isDiggingRequired = false;
             go.AddOrGet<CableVisual>();
+            Deconstruct.Quick(go);
         }
 
         public override void DoPostConfigureUnderConstruction(GameObject go) => go.AddOrGet<CableVisual>().isBlueprint = true;
@@ -143,7 +144,11 @@ namespace MultiWire
             go.AddOrGet<CopyBuildingSettings>().copyGroupTag = CopyGroup;
         }
 
-        public override void DoPostConfigureComplete(GameObject go) => GeneratedBuildings.RemoveLoopingSounds(go);
+        public override void DoPostConfigureComplete(GameObject go)
+        {
+            GeneratedBuildings.RemoveLoopingSounds(go);
+            Deconstruct.Quick(go);
+        }
     }
 
     /// <summary>
