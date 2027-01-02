@@ -116,6 +116,13 @@ namespace StorageNetwork
         public const string GatherTooltip = "The network moves the items chosen in the filter here from all other drives, without duplicants";
         public const string StopGathering = "Stop Gathering";
         public const string StopGatheringTooltip = "Leave items in the drives they are in";
+        public const string OnlyChosenItems = "Only Chosen";
+        public const string OnlyChosenItemsTooltip = "Let the network put only the items ticked in the filter here, and move everything else to the other drives when they have room.";
+        public const string TakeAnything = "Take Anything";
+        public const string TakeAnythingTooltip = "Let the network put any item here. The filter is then only for what duplicants deliver.";
+        public const string OnlyChosenKept = "Only for the chosen items";
+        public const string OnlyChosenStuck = "Only for the chosen items, but the other drives have no room for the rest";
+        public const string ChoosesNothing = "Takes anything: tick items in the filter";
         public const string Gathers = "Gathers the chosen items from the other drives";
         public const string GathersNothing = "Gathers nothing: tick items in the filter";
         public const string ShowMonitor = "Show Window";
@@ -250,6 +257,20 @@ namespace StorageNetwork
         public const string CraftMachines = "Machines on the network: {0}";
         public const string CraftHelp = "Build a network machine, or put a Storage Importer on another";
         public const string ProductsWait = "Stopped: no room in the drives for the products";
+        public const string RefineRecipe = "Refines Crude Oil into Petroleum and some Natural Gas.";
+        public const string SplitRecipe = "Splits Water into Oxygen and Hydrogen.";
+        public const string FreezerOff = "Does not cool: the network is offline";
+        public const string FreezerCools = "Freezes the food";
+        public const string FreezerCold = "The food is frozen and does not rot";
+        public const string FeedsCritters = "Feeds critters with the chosen food";
+        public const string FeederFull = "Food is ready";
+        public const string TakesEggs = "Collects the eggs in this room";
+        public const string CollectEggs = "Collect Eggs";
+        public const string CollectEggsTooltip = "Put the eggs that lie in this room into the Disk Drives. They do not hatch there, and after some 10 cycles an egg becomes Raw Egg and Egg Shell. Eggs in incubators are left alone.";
+        public const string LeaveEggs = "Leave Eggs";
+        public const string LeaveEggsTooltip = "Leave the eggs in this room to hatch.";
+        public const string UpgradeDockTooltip = "Turns it into a {0} where it stands, without pipes and wires. Costs {1}, from the drives when a Storage Cable runs through it, or else brought by duplicants. The suit in it stays, and it gives back what it was made of.";
+        public const string StopUpgradeDockTooltip = "Keep the dock it is. What was already brought falls out.";
         public const string PurifyRecipe = "Filters Polluted Water into Water. Leaves some Polluted Dirt.";
         public const string OilRecipe = "Pumps Water into the reservoir, which gives Crude Oil and some Natural Gas.";
         public const string CraftDone = "Everything is in stock";
@@ -451,9 +472,11 @@ namespace StorageNetwork
             filter.autoSelectStoredOnLoad = false;
             go.AddOrGet<CopyBuildingSettings>().copyGroupTag = new Tag(ID); // the same for all sizes
             go.AddOrGet<UserNameable>();
-            go.AddOrGet<DiskDrive>().watts = Watts;
+            AddDrive(go);
             DriveUpgrade.AddTo(go, Next);
         }
+
+        protected virtual void AddDrive(GameObject go) => go.AddOrGet<DiskDrive>().watts = Watts;
 
         public override void DoPostConfigureComplete(GameObject go) => FilterPlan.AddTo(go);
     }
@@ -1180,6 +1203,21 @@ namespace StorageNetwork
                 "Do not ask where it has been.",
                 "Turns Polluted Water from the Liquid Drives of a Storage Network into Water, up to 10 kg/s, without pipes. Uses sand or another filter material from the Disk Drives, "
                 + "and leaves some Polluted Dirt there. Starts by itself.");
+            ModStrings.AddBuilding(OilRefineryNetworkConfig.ID, "Network Oil Refinery",
+                "The missing link between a hole in the ground and a jet pack.",
+                "Turns Crude Oil from the Liquid Drives of a Storage Network into Petroleum, 10 kg/s into 5 kg/s, without Duplicants or pipes. The Natural Gas goes to the Gas Drives, "
+                + "or into the room when there is no space for it. Starts by itself.");
+            ModStrings.AddBuilding(ElectrolyzerNetworkConfig.ID, "Network Electrolyzer",
+                "Water goes in, and everybody breathes out.",
+                "Splits 2 kg/s of Water from the Liquid Drives of a Storage Network into Oxygen and Hydrogen, straight into the Gas Drives. Twice as fast as an Electrolyzer, without pipes, "
+                + "and never stopped by the pressure of the room. Starts by itself.");
+            ModStrings.AddBuilding(FreezerConfig.ID, "Freezer Drive",
+                "Yesterday's dinner, and the day before yesterday's, and last year's.",
+                "A Disk Drive for 10 t of food and ingredients, which freezes them so that they do not rot while the Storage Network is online. Food in the other drives moves here by itself. "
+                + "Duplicants can eat from it. The heat goes into the room.");
+            ModStrings.AddBuilding(FeederConfig.ID, "Network Critter Feeder",
+                "All you can eat, and they can eat a lot.",
+                "A Critter Feeder that is filled from the Disk Drives of a Storage Network. Choose the food in its list. Can also collect the eggs in its room.");
             ModStrings.AddBuilding(OilWellNetworkConfig.ID, "Network Oil Well",
                 "Under pressure? Not any more.",
                 "Built on an Oil Reservoir. Takes Water from the Liquid Drives of a Storage Network, and puts Crude Oil there and Natural Gas in its Gas Drives. "
@@ -1208,7 +1246,7 @@ namespace StorageNetwork
             techs.Get("SolidManagement").unlockedItemIDs.AddRange(new[]
             {
                 ControllerConfig.ID, CableConfig.ID, DiskDriveConfig.ID, ExternalStorageConfig.ID, TerminalConfig.ID, ImporterConfig.ID, ExporterConfig.ID, AutocrafterConfig.ID, SensorConfig.ID, MonitorConfig.ID,
-                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, WorkshopConfig.ID, PolymerPressConfig.ID, GeneratorConfig.ID, NetworkBatteryConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID, CoolerConfig.ID, RadiatorConfig.ID,
+                SmelterConfig.ID, CrusherConfig.ID, KitchenConfig.ID, WorkshopConfig.ID, PolymerPressConfig.ID, GeneratorConfig.ID, NetworkBatteryConfig.ID, PurifierConfig.ID, OilWellNetworkConfig.ID, OilRefineryNetworkConfig.ID, ElectrolyzerNetworkConfig.ID, FreezerConfig.ID, FeederConfig.ID, FarmTileNetworkConfig.ID, DeodorizerConfig.ID, SkimmerConfig.ID, TerrariumConfig.ID, CoolerConfig.ID, RadiatorConfig.ID,
                 ItemSweeperConfig.ID, LiquidDriveConfig.ID, LiquidSweeperConfig.ID, LiquidImporterConfig.ID, DirectLiquidImporterConfig.ID, LiquidExporterConfig.ID, DirectLiquidExporterConfig.ID,
                 GasDriveConfig.ID, AirPurifierConfig.ID, GasImporterConfig.ID, DirectGasImporterConfig.ID, GasExporterConfig.ID, DirectGasExporterConfig.ID
             });

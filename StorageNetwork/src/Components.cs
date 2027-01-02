@@ -587,9 +587,14 @@ namespace StorageNetwork
         /// <summary>Set by the player: the network gathers here what is chosen in the filter.</summary>
         [Serialize] private bool collects;
 
-        public override bool Collects => collects && !Emptying;
+        /// <summary>Set by the player: the network keeps to the filter too, as in a Liquid Drive.</summary>
+        [Serialize] private bool onlyChosen;
 
-        /// <summary>It still takes other items too.</summary>
+        protected override HashSet<Tag> Chosen => onlyChosen ? GetComponent<TreeFilterable>().AcceptedTags : null;
+        public override bool Collects => collects && !Emptying;
+        protected virtual bool MayChooseGathering => true;
+
+        /// <summary>It still takes other items too, unless it is only for the chosen ones.</summary>
         public override int Wants(int kind)
         {
             int wants = base.Wants(kind);
@@ -635,15 +640,28 @@ namespace StorageNetwork
             var source = (data as GameObject)?.GetComponent<DiskDrive>();
             if (source == null) return;
             collects = source.collects;
+            onlyChosen = source.onlyChosen;
             if (source.networkOnly != networkOnly) SetNetworkOnly(source.networkOnly);
         }
 
         private void OnRefreshUserMenu(object data)
         {
-            Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+            if (MayChooseGathering) Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
+                "action_switch_toggle", onlyChosen ? ModStrings.TakeAnything : ModStrings.OnlyChosenItems, () => onlyChosen = !onlyChosen, Action.NumActions, null, null, null,
+                onlyChosen ? ModStrings.TakeAnythingTooltip : ModStrings.OnlyChosenItemsTooltip));
+            if (MayChooseGathering) Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
                 "action_switch_toggle", collects ? ModStrings.StopGathering : ModStrings.Gather, () => collects = !collects, Action.NumActions, null, null, null,
                 collects ? ModStrings.StopGatheringTooltip : ModStrings.GatherTooltip));
             AddPickupButton();
+        }
+
+        /// <summary>It holds something that no other drive has room for.</summary>
+        private bool Stuck()
+        {
+            Group group = Group;
+            if (group == null || !group.Online) return false;
+            List<IOffer> others = Misplaced();
+            return others.Count > 0 && !group.DrivesFor(Form.Solid).Exists(drive => !ReferenceEquals(drive, this) && others.Exists(offer => drive.Wants(offer.Kind) > 0) && drive.Free > Network.Epsilon);
         }
 
         private void AddPickupButton() => Game.Instance.userMenu.AddButton(gameObject, new KIconButtonMenu.ButtonInfo(
@@ -664,6 +682,7 @@ namespace StorageNetwork
         protected override string Describe() =>
             base.Describe()
             + "\n" + (GetComponent<TreeFilterable>().AcceptedTags.Count == 0 ? ModStrings.NoDeliveries : ModStrings.Deliveries)
+            + (!onlyChosen ? "" : "\n" + (Chosen.Count == 0 ? ModStrings.ChoosesNothing : Stuck() ? ModStrings.OnlyChosenStuck : ModStrings.OnlyChosenKept))
             + (!collects ? "" : "\n" + (GetComponent<TreeFilterable>().AcceptedTags.Count == 0 ? ModStrings.GathersNothing : ModStrings.Gathers))
             + (networkOnly ? "\n" + ModStrings.PickupForbidden : "");
     }

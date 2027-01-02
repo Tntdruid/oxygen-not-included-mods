@@ -255,6 +255,11 @@ namespace StorageNetwork
         /// <summary>Power goes too fast to count in cycles, so it is the charge (0 to 1) that gives the warning.</summary>
         public static bool PowerLow(bool before, float charge) => charge < (before ? 0.3f : 0.2f);
 
+        /// <summary>The heat to take out of something to bring it down to a temperature, with at most this much at a time.</summary>
+        /// <param name="capacity">kDTU for each degree.</param>
+        public static float HeatOut(float temperature, float target, float capacity, float most) =>
+            temperature <= target || capacity <= 0f ? 0f : Math.Min(Math.Max(0f, most), (temperature - target) * capacity);
+
         /// <summary>
         /// Whether to burn a fuel like this generator rather than that one: the one that gets the most out of a kilogram, or of two
         /// that get the same, the stronger. Within 1 % is the same, as their numbers are rounded.

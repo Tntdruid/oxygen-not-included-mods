@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.0 (2027-01-02)
+
+- New: Network Oil Refinery. Turns 10 kg/s of Crude Oil into 5 kg/s of Petroleum and 90 g/s of Natural Gas, like the game's own, without duplicants or pipes.
+- New: Network Electrolyzer. Splits 2 kg/s of Water into Oxygen and Hydrogen, straight into the Gas Drives.
+- New: Freezer Drive, for 10 t of food. It freezes the food, which then does not rot, and food in the other drives moves there by itself.
+- New: Network Critter Feeder, filled from the drives. "Collect Eggs" puts the eggs in its room into the Disk Drives.
+- New: "Upgrade" on the game's Atmo, Jet and Lead Suit Docks turns one into the network's own where it stands, with the suit in it.
+- New: the button "Only Chosen" on Disk Drives. The network then puts only the items ticked in the filter there, and moves the rest to other drives when they have room. Before, a Disk Drive took anything when the others were full.
+
 ## 0.19.0 (2027-01-02)
 
 - New: "Liquid to Keep in Network" on the Network Water Purifier and the Network Oil Well, up to 50 t. They stop while the drives have no more Polluted Water, or Water, than that. It is 0 to begin with, as before.

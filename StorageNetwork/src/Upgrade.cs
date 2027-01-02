@@ -1,29 +1,37 @@
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using KSerialization;
 using UnityEngine;
 
 namespace StorageNetwork
 {
     /// <summary>
-    /// Turns a drive into the next size where it stands. The sizes are different buildings, so the new one is put in the place
-    /// of the old, which hands over its contents and settings and leaves what it was made of.
+    /// Turns a building into another one where it stands. The new one is put in the place of the old, which hands over its
+    /// contents and settings and leaves what it was made of.
     /// </summary>
     [SerializationConfig(MemberSerialization.OptIn)]
-    public class DriveUpgrade : KMonoBehaviour, ISim1000ms
+    public abstract class InPlaceUpgrade : KMonoBehaviour, ISim1000ms
     {
-        /// <summary>The building of the next size.</summary>
+        /// <summary>The building it becomes.</summary>
         [SerializeField] public string next;
-        /// <summary>What duplicants have brought. The game knows the first storage of a building as its own, which is the drive's.</summary>
+        /// <summary>What duplicants have brought. The game knows the first storage of a building as its own, so this is a later one.</summary>
         [SerializeField] public Storage parts;
         [Serialize] private bool upgrading;
 
-        private Drive drive;
         private FetchList2 errand;
+
+        protected bool Upgrading => upgrading;
+        /// <summary>The network it is on, or null.</summary>
+        protected abstract Group Around { get; }
+        protected abstract string Tooltip(BuildingDef def, string cost);
+        protected virtual string StopTooltip => ModStrings.StopUpgradeTooltip;
+        /// <summary>Gives the new building what this one has.</summary>
+        protected abstract void HandOver(GameObject successor);
 
         private BuildingDef Next => Assets.GetBuildingDef(next);
 
-        public static void AddTo(GameObject go, string next)
+        protected static void AddTo<T>(GameObject go, string next) where T : InPlaceUpgrade
         {
             if (next == null) return;
             Storage parts = go.AddComponent<Storage>();
@@ -33,7 +41,7 @@ namespace StorageNetwork
             parts.allowItemRemoval = false;
             parts.allowSettingOnlyFetchMarkedItems = false;
             parts.SetDefaultStoredItemModifiers(Storage.StandardInsulatedStorage);
-            var upgrade = go.AddOrGet<DriveUpgrade>();
+            var upgrade = go.AddOrGet<T>();
             upgrade.next = next;
             upgrade.parts = parts;
         }
@@ -41,7 +49,6 @@ namespace StorageNetwork
         protected override void OnSpawn()
         {
             base.OnSpawn();
-            drive = GetComponent<Drive>();
             Subscribe((int)GameHashes.RefreshUserMenu, OnMenu);
         }
 
@@ -70,15 +77,16 @@ namespace StorageNetwork
             bool may = Researched(next);
             string cost = string.Join(" + ", Costs().Select(part => GameUtil.GetFormattedMass(part.mass) + " " + NetworkMonitor.NameOf(part.tag)));
             Game.Instance.userMenu.AddButton(gameObject, upgrading
-                ? new KIconButtonMenu.ButtonInfo("action_cancel", ModStrings.StopUpgrade, () => Order(false), Action.NumActions, null, null, null, ModStrings.StopUpgradeTooltip)
+                ? new KIconButtonMenu.ButtonInfo("action_cancel", ModStrings.StopUpgrade, () => Order(false), Action.NumActions, null, null, null, StopTooltip)
                 : new KIconButtonMenu.ButtonInfo("action_repair", ModStrings.UpgradeBattery, () => Order(true), Action.NumActions, null, null, null,
-                    may ? string.Format(ModStrings.UpgradeDriveTooltip, def.Name, GameUtil.GetFormattedMass(def.BuildingComplete.GetComponent<Storage>().capacityKg), cost)
+                    may ? Tooltip(def, cost)
                         : string.Format(ModStrings.UpgradeNotResearched, def.Name), may));
         }
 
         private void Order(bool on)
         {
             upgrading = on;
+            ShowStatus();
             if (!on)
             {
                 CallOff();
@@ -86,6 +94,8 @@ namespace StorageNetwork
             }
             Game.Instance.userMenu.Refresh(gameObject);
         }
+
+        protected virtual void ShowStatus() { }
 
         private void CallOff()
         {
@@ -112,7 +122,7 @@ namespace StorageNetwork
 
         private IEnumerable<Storage> Supply()
         {
-            Group group = drive.Group;
+            Group group = Around;
             return group == null || !group.Online ? Enumerable.Empty<Storage>() : group.Drives.Select(other => ((Drive)other).Storage);
         }
 
@@ -140,35 +150,127 @@ namespace StorageNetwork
             return used;
         }
 
-        private static double Holds(Storage storage) => storage.items.Where(go => go != null).Sum(go => (double)go.GetComponent<PrimaryElement>().Mass);
-
         private void Replace()
         {
             upgrading = false;
             bool selected = SelectTool.Instance != null && SelectTool.Instance.selected == GetComponent<KSelectable>();
             List<Tag> materials = Pay();
             parts.DropAll();
-            double before = Holds(drive.Storage);
             var building = GetComponent<Building>();
-            GameObject larger = Next.Build(Grid.PosToCell(building), building.Orientation, null, materials, GetComponent<PrimaryElement>().Temperature, true, GameClock.Instance.GetTime());
-            // Otherwise it would first be ready in the next frame, and a save in between would have two drives in one place.
-            foreach (KMonoBehaviour part in larger.GetComponents<KMonoBehaviour>()) part.Spawn();
-            // The network must not put anything more in the old one.
-            drive.Disconnect();
-            larger.Trigger((int)GameHashes.CopySettings, gameObject);
-            var successor = larger.GetComponent<Drive>();
-            successor.TakeOver(drive);
-            string name = GetComponent<UserNameable>().savedName;
-            if (STRINGS.UI.StripLinkFormatting(name) != STRINGS.UI.StripLinkFormatting(building.Def.Name)) larger.GetComponent<UserNameable>().SetName(name);
-            drive.Storage.Transfer(successor.Storage, hide_popups: true);
-            Debug.Log($"[StorageNetwork] {building.Def.PrefabID} became {next}: {before:0.###} kg before, {Holds(successor.Storage):0.###} kg after, {Holds(drive.Storage):0.###} kg left behind");
-            PopFXManager.Instance.SpawnFX(PopFXManager.Instance.sprite_Building, larger.GetProperName(), larger.transform);
-            if (selected) SelectTool.Instance.Select(larger.GetComponent<KSelectable>());
+            GameObject successor = Next.Build(Grid.PosToCell(building), building.Orientation, null, materials, GetComponent<PrimaryElement>().Temperature, true, GameClock.Instance.GetTime());
+            // Otherwise it would first be ready in the next frame, and a save in between would have two buildings in one place.
+            foreach (KMonoBehaviour part in successor.GetComponents<KMonoBehaviour>()) part.Spawn();
+            HandOver(successor);
+            PopFXManager.Instance.SpawnFX(PopFXManager.Instance.sprite_Building, successor.GetProperName(), successor.transform);
+            if (selected) SelectTool.Instance.Select(successor.GetComponent<KSelectable>());
             GetComponent<Deconstructable>().ForceDestroyAndGetMaterials();
         }
 
         public string Describe() => !upgrading ? "" : "\n" + string.Join("\n", Costs().Select(part => string.Format(ModStrings.Upgrading,
             GameUtil.GetFormattedMass(Mathf.Min(part.mass, parts.GetMassAvailable(part.tag))), GameUtil.GetFormattedMass(part.mass), NetworkMonitor.NameOf(part.tag))))
             + "\n" + (errand == null ? ModStrings.PartsFromNetwork : ModStrings.PartsFromDuplicants);
+    }
+
+    /// <summary>A drive of the next size.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class DriveUpgrade : InPlaceUpgrade
+    {
+        private Drive drive;
+
+        public static void AddTo(GameObject go, string next) => AddTo<DriveUpgrade>(go, next);
+
+        protected override Group Around => drive.Group;
+        protected override string Tooltip(BuildingDef def, string cost) =>
+            string.Format(ModStrings.UpgradeDriveTooltip, def.Name, GameUtil.GetFormattedMass(def.BuildingComplete.GetComponent<Storage>().capacityKg), cost);
+
+        protected override void OnSpawn()
+        {
+            drive = GetComponent<Drive>();
+            base.OnSpawn();
+        }
+
+        private static double Holds(Storage storage) => storage.items.Where(go => go != null).Sum(go => (double)go.GetComponent<PrimaryElement>().Mass);
+
+        protected override void HandOver(GameObject larger)
+        {
+            double before = Holds(drive.Storage);
+            // The network must not put anything more in the old one.
+            drive.Disconnect();
+            larger.Trigger((int)GameHashes.CopySettings, gameObject);
+            var successor = larger.GetComponent<Drive>();
+            successor.TakeOver(drive);
+            BuildingDef def = GetComponent<Building>().Def;
+            string name = GetComponent<UserNameable>().savedName;
+            if (STRINGS.UI.StripLinkFormatting(name) != STRINGS.UI.StripLinkFormatting(def.Name)) larger.GetComponent<UserNameable>().SetName(name);
+            drive.Storage.Transfer(successor.Storage, hide_popups: true);
+            Debug.Log($"[StorageNetwork] {def.PrefabID} became {next}: {before:0.###} kg before, {Holds(successor.Storage):0.###} kg after, {Holds(drive.Storage):0.###} kg left behind");
+        }
+    }
+
+    /// <summary>One of the game's suit docks becomes ours, with its suit and what it holds for it.</summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class DockUpgrade : InPlaceUpgrade
+    {
+        private static StatusItem status;
+
+        public static void AddTo(GameObject go, string next) => AddTo<DockUpgrade>(go, next);
+
+        /// <summary>It is not a part of the network yet, but a cable may run through it.</summary>
+        protected override Group Around
+        {
+            get
+            {
+                Network net = StorageWorld.Attach();
+                return GetComponent<Building>().PlacementCells.Select(net.FindAt).FirstOrDefault(group => group != null);
+            }
+        }
+
+        protected override string Tooltip(BuildingDef def, string cost) => string.Format(ModStrings.UpgradeDockTooltip, def.Name, cost);
+        protected override string StopTooltip => ModStrings.StopUpgradeDockTooltip;
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            if (status == null)
+                status = new StatusItem("StorageNetworkDockUpgrade", "", "", "", StatusItem.IconType.Info, NotificationType.Neutral,
+                    false, OverlayModes.None.ID, 129022, false, (text, data) => ((DockUpgrade)data).Describe().Trim());
+            ShowStatus();
+        }
+
+        protected override void ShowStatus()
+        {
+            var info = GetComponent<KSelectable>();
+            if (Upgrading) info.AddStatusItem(status, this);
+            else info.RemoveStatusItem(status);
+        }
+
+        protected override void HandOver(GameObject successor)
+        {
+            // Before the suit comes, or the game would not know that it may stay.
+            successor.GetComponent<SuitLocker>().ConfigNoSuit();
+            successor.Trigger((int)GameHashes.CopySettings, gameObject);
+            GetComponent<Storage>().Transfer(successor.GetComponent<Storage>(), hide_popups: true);
+        }
+    }
+
+    [HarmonyPatch(typeof(JetSuitLockerConfig), nameof(JetSuitLockerConfig.ConfigureBuildingTemplate))]
+    public static class JetDockUpgradePatch
+    {
+        public static void Postfix(GameObject go) => DockUpgrade.AddTo(go, NetworkSuitDockConfig.ID);
+    }
+
+    [HarmonyPatch(typeof(SuitLockerConfig), nameof(SuitLockerConfig.ConfigureBuildingTemplate))]
+    public static class AtmoDockUpgradePatch
+    {
+        public static void Postfix(GameObject go) => DockUpgrade.AddTo(go, NetworkAtmoSuitDockConfig.ID);
+    }
+
+    [HarmonyPatch(typeof(LeadSuitLockerConfig), nameof(LeadSuitLockerConfig.ConfigureBuildingTemplate))]
+    public static class LeadDockUpgradePatch
+    {
+        public static void Postfix(GameObject go)
+        {
+            if (NetworkLeadSuitDockConfig.Available) DockUpgrade.AddTo(go, NetworkLeadSuitDockConfig.ID);
+        }
     }
 }

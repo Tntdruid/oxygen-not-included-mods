@@ -126,6 +126,11 @@ void Steps(Network net, int n) { for (int i = 0; i < n; i++) net.Step(); }
     Check("germs never come from nothing", Network.Germs(0, 50, 200) == 0 && Network.Germs(5, 0, 0) == 5 && Network.Germs(1000000000, 1, 2) == 500000000);
 }
 {
+// A freezer: at most its power at a time, never below the target, and nothing out of what is cold.
+Check("warm food gives up what the freezer can take", Network.HeatOut(300f, 250f, 10f, 16f) == 16f);
+Check("nearly cold food stops at the target", Network.HeatOut(251f, 250f, 10f, 16f) == 10f);
+Check("cold food is left alone", Network.HeatOut(240f, 250f, 10f, 16f) == 0f);
+Check("nothing is taken without power left", Network.HeatOut(300f, 250f, 10f, -1f) == 0f);
     Check("a small generator with the same yield does not replace the strong one", !Network.BetterGenerator(666.6667f, 2f / 3f, 2000, 2) && Network.BetterGenerator(2000, 2, 666.6667f, 2f / 3f)
         && !Network.BetterGenerator(266.7f, 0.03f, 800, 0.09f));
     Check("a generator with a better yield does", Network.BetterGenerator(1000, 0.5f, 2000, 2) && !Network.BetterGenerator(2000, 2, 1000, 0.5f));
